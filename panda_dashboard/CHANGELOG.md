@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.141
+- Devices: ask before switching a smart plug on or off
+
 ## 0.3.140
 - Garage: tap the building for a temperature history dialog
 
