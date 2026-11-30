@@ -202,7 +202,9 @@ HD.views = HD.views || {};
       const on = S().state(sw) === 'on';
       const w = S().num(p.power);
       const extra = p.today ? `${kwh(S().num(p.today), 2)} today · ${kwh(S().num(p.month), 0)} this month` : p.total ? `${kwh(S().num(p.total), 1)} lifetime` : '';
-      return `<li><button class="tile ${on ? 'on' : ''}" data-toggle="${sw}" aria-pressed="${on}" ${S().available(sw) ? '' : 'disabled'}>
+      // Ask before switching (stops a stray tap turning a computer off); `confirm: false` on a plug skips it
+      const ask = p.confirm === false ? '' : ` data-confirm="${esc(`Turn ${on ? 'off' : 'on'} ${p.name}?`)}"`;
+      return `<li><button class="tile ${on ? 'on' : ''}" data-toggle="${sw}"${ask} aria-pressed="${on}" ${S().available(sw) ? '' : 'disabled'}>
         ${icon('plug')}<span><strong>${esc(p.name)}</strong><small>${extra}</small></span><em>${w != null ? `${Math.round(w)} W` : on ? 'On' : 'Off'}</em></button></li>`;
     }).join('');
 

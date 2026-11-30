@@ -289,6 +289,7 @@ window.HD = window.HD || {};
       if (!t || t.disabled) return;
       if (t.id === 'open-settings') return openSettings();
       if (t.dataset.toggle) {
+        if (t.dataset.confirm && !window.confirm(t.dataset.confirm)) return;
         t.classList.toggle('on'); // optimistic
         HD.ha.toggle(t.dataset.toggle).catch((e) => { toast(`Couldn't switch that: ${e.message}`); HD.u.invalidate(); scheduleUpdate(); });
       } else if (t.dataset.hvac) {
