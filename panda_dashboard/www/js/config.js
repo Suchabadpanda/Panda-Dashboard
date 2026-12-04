@@ -394,6 +394,17 @@ HD.config = {
     markers: [{ at: '09:30', label: 'Stand-up' }], // dotted line on every day
   },
 
+  // ── Live import prices from Home Assistant. When `rate` is available, import is priced
+  // from it (now), its history (past) and planned slots (future), so extra cheap slots
+  // such as E.ON Next Drive Smart's are priced as cheap. The tariff rows below still give
+  // the standing charge and export, and cover anything before the sensor's history.
+  // Leave out to use these defaults; set to null to price from the tariff rows only.
+  // tariffLive: {
+  //   rate: 'sensor.eon_import_rate_now',                        // GBP/kWh now
+  //   slot: 'binary_sensor.eon_smart_slot_active',               // on during a cheap slot
+  //   schedule: 'sensor.tesla_model_y_smart_charging_schedule',  // attribute schedule: [{start, end}]
+  //   slotRate: 'input_number.eon_smart_slot_rate',              // GBP/kWh during a slot
+  // },
   tariffName: '',          // e.g. 'Octopus Go' — shown on the Energy view
   // ── Tariffs. Add a row when a rate changes; rows apply from their date. ──
   tariffs: [

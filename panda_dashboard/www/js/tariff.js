@@ -1,42 +1,182 @@
 /*
  * Tariff maths: which rate applies at a given time, and pricing hourly import/export rows.
  * Payback and monthly costs live in the Energy Tracker add-on.
+ *
+ * Live import prices (config.tariffLive): when the rate sensor is available, import
+ * prices come from Home Assistant instead of the tariff rows:
+ *   - now: the rate sensor's state
+ *   - past: the rate sensor's recorder history (so extra cheap slots, e.g. E.ON Next
+ *     Drive Smart, are priced as they happened, split by the minute inside each hour)
+ *   - future: a planned slot (schedule sensor) gets the slot rate; other hours repeat the
+ *     rate seen at the same time on an earlier day that wasn't a slot
+ * Anything the sensor can't answer (before its history starts, demo mode) falls back to
+ * the tariff rows. Standing charge and export always come from the tariff rows.
+ * Set `tariffLive: null` in config.js to price from the tariff rows only.
  */
 window.HD = window.HD || {};
 
 (function () {
   const cfg = () => HD.config;
+  const S = () => HD.store;
 
-  function tariffAt(ts) {
+  const DEFAULT_LIVE = {
+    rate: 'sensor.eon_import_rate_now',                          // GBP/kWh, the price right now
+    slot: 'binary_sensor.eon_smart_slot_active',                 // on during an extra cheap slot
+    schedule: 'sensor.tesla_model_y_smart_charging_schedule',    // attribute `schedule`: [{start, end}]
+    slotRate: 'input_number.eon_smart_slot_rate',                // GBP/kWh during a slot
+  };
+  // Set before ha.js subscribes, so these entities are watched (ha.js walks HD.config)
+  if (cfg() && !('tariffLive' in cfg())) cfg().tariffLive = DEFAULT_LIVE;
+  const L = () => cfg().tariffLive || null;
+
+  // ── Tariff rows (config) ──
+  function rowAt(ts) {
     const d = new Date(ts);
     let t = cfg().tariffs[0];
     cfg().tariffs.forEach((row) => { if (d >= new Date(row.from + 'T00:00:00')) t = row; });
     return t;
   }
-
-  function isOffPeak(ts) {
-    const t = tariffAt(ts);
+  function rowOffPeak(t, ts) {
     const h = new Date(ts).getHours();
     return t.offPeakStart <= t.offPeakEnd ? h >= t.offPeakStart && h < t.offPeakEnd : h >= t.offPeakStart || h < t.offPeakEnd;
   }
 
-  function importRate(ts) { const t = tariffAt(ts); return isOffPeak(ts) ? t.offPeak : t.peak; }
+  // ── Live rates from Home Assistant ──
+  let rateHist = [];   // [[ts, GBP/kWh]] sorted, from the rate sensor's history
+  let slotHist = [];   // [{start, end}] past slots, from the slot sensor's history
+  let loadedAt = 0;
 
-  // Price hourly statistics rows ({start, change}) → { kwh, cost, offPeakKwh }
+  function liveOn() { const l = L(); return !!(l && l.rate && S().mode === 'live' && S().num(l.rate) != null); }
+
+  function plannedSlots() {
+    const l = L(); const list = l && l.schedule ? S().attr(l.schedule, 'schedule') : null;
+    return (Array.isArray(list) ? list : [])
+      .map((s) => ({ start: Date.parse(s.start), end: Date.parse(s.end) }))
+      .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
+  }
+  function slots() { return slotHist.concat(plannedSlots()); }
+  function inSlot(ts) { return slots().some((s) => ts >= s.start && ts < s.end); }
+
+  function histRate(ts) {
+    if (!rateHist.length || ts < rateHist[0][0]) return null;
+    let lo = 0; let hi = rateHist.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (rateHist[mid][0] <= ts) lo = mid; else hi = mid - 1; }
+    return rateHist[lo][1];
+  }
+  function knownRates() {
+    const l = L(); const vals = rateHist.map((r) => r[1]);
+    const cur = l ? S().num(l.rate) : null; if (cur != null) vals.push(cur);
+    const sr = l && l.slotRate ? S().num(l.slotRate) : null; if (sr != null) vals.push(sr);
+    return vals;
+  }
+  // Cheap/peak split point: halfway between the cheapest and dearest rates seen
+  function threshold(ts) {
+    const v = knownRates(); const t = rowAt(ts);
+    if (v.length) { const lo = Math.min(...v); const hi = Math.max(...v); if (hi - lo > 0.005) return (lo + hi) / 2; }
+    return (t.offPeak + t.peak) / 2;
+  }
+
+  // Live import rate at ts, or null when the sensor can't say
+  function liveRate(ts) {
+    if (!liveOn()) return null;
+    const l = L(); const now = Date.now();
+    if (Math.abs(ts - now) < 60e3) return S().num(l.rate);
+    if (ts < now) return histRate(ts);
+    if (inSlot(ts)) { const sr = l.slotRate ? S().num(l.slotRate) : null; return sr != null ? sr : Math.min(...knownRates()); }
+    for (let d = 1; d <= 7; d++) {
+      const p = ts - d * 864e5;
+      if (p >= now || inSlot(p)) continue;
+      const r = histRate(p); if (r != null) return r;
+    }
+    return null;
+  }
+
+  // Cheap window hours from the rate history (ignoring slots): the latest change into
+  // and out of the cheap rate. Null until the history has seen both.
+  function liveWindow() {
+    if (!liveOn() || rateHist.length < 2) return null;
+    const th = threshold(Date.now()); let start = null; let end = null;
+    for (let i = 1; i < rateHist.length; i++) {
+      const [ts, r] = rateHist[i]; const prev = rateHist[i - 1][1];
+      if (inSlot(ts) || inSlot(ts - 1)) continue;
+      if (prev > th && r <= th) start = new Date(ts).getHours();
+      if (prev <= th && r > th) end = new Date(ts).getHours();
+    }
+    return start != null && end != null ? { offPeakStart: start, offPeakEnd: end } : null;
+  }
+
+  // ── Public API (unchanged signatures) ──
+  // The tariff row for ts; with live rates, offPeak/peak (and the window, once seen)
+  // follow the rate sensor so every card shows the prices actually charged
+  function tariffAt(ts) {
+    const t = rowAt(ts);
+    if (!liveOn()) return t;
+    const v = knownRates(); const th = threshold(ts);
+    const cheap = v.filter((x) => x <= th); const dear = v.filter((x) => x > th);
+    const out = { ...t, live: true };
+    if (cheap.length) out.offPeak = Math.min(...cheap);
+    if (dear.length) out.peak = Math.max(...dear);
+    const w = liveWindow(); if (w) Object.assign(out, w);
+    return out;
+  }
+
+  function isOffPeak(ts) {
+    const r = liveRate(ts);
+    if (r != null) return r <= threshold(ts);
+    return rowOffPeak(rowAt(ts), ts);
+  }
+
+  function importRate(ts) {
+    const r = liveRate(ts);
+    if (r != null) return r;
+    const t = rowAt(ts); return rowOffPeak(t, ts) ? t.offPeak : t.peak;
+  }
+
+  // Price hourly statistics rows ({start, change}) → { kwh, cost, offPeakKwh }.
+  // With live rates each hour is priced at its average over 5-minute steps, so a slot
+  // that starts or ends mid-hour is split by the minute.
   function priceImport(rows) {
     let kwh = 0; let cost = 0; let off = 0;
+    const live = liveOn();
     (rows || []).forEach((r) => {
       const v = Math.max(0, r.change || 0);
-      kwh += v; cost += v * importRate(r.start);
-      if (isOffPeak(r.start)) off += v;
+      kwh += v;
+      if (!live) { cost += v * importRate(r.start); if (isOffPeak(r.start)) off += v; return; }
+      let sum = 0; let cheapN = 0; const N = 12;
+      for (let i = 0; i < N; i++) { const ts = r.start + i * 300e3 + 1; sum += importRate(ts); if (isOffPeak(ts)) cheapN++; }
+      cost += v * (sum / N); off += v * (cheapN / N);
     });
     return { kwh, cost, offPeakKwh: off };
   }
   function priceExport(rows) {
     let kwh = 0; let credit = 0;
-    (rows || []).forEach((r) => { const v = Math.max(0, r.change || 0); kwh += v; credit += v * tariffAt(r.start).export; });
+    (rows || []).forEach((r) => { const v = Math.max(0, r.change || 0); kwh += v; credit += v * rowAt(r.start).export; });
     return { kwh, credit };
   }
 
-  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport };
+  // Load 8 days of rate and slot history (refreshed at most every 10 min)
+  async function load() {
+    const l = L();
+    if (!l || !l.rate || S().mode !== 'live' || Date.now() - loadedAt < 10 * 60e3) return;
+    const ids = [l.rate, l.slot].filter((id) => id && S().get(id));
+    if (!ids.length) return;
+    const start = Date.now() - 8 * 864e5;
+    const r = await Promise.race([
+      HD.ha.callWS({ type: 'history/history_during_period', start_time: new Date(start).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('rate history timed out')), 30e3)),
+    ]);
+    const t = (row) => ((row.lu || row.lc) * 1000) || Date.parse(row.last_updated || row.last_changed);
+    const st = (row) => row.s ?? row.state;
+    rateHist = ((r || {})[l.rate] || []).map((row) => [Math.max(t(row), start), parseFloat(st(row))]).filter(([ts, v]) => Number.isFinite(ts) && Number.isFinite(v));
+    const out = []; let open = null;
+    ((r || {})[l.slot] || []).forEach((row) => {
+      const ts = Math.max(t(row), start); const on = st(row) === 'on';
+      if (on && open == null) open = ts;
+      else if (!on && open != null) { out.push({ start: open, end: ts }); open = null; }
+    });
+    if (open != null) out.push({ start: open, end: Date.now() });
+    slotHist = out; loadedAt = Date.now();
+  }
+
+  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, inSlot, slots, liveOn };
 })();

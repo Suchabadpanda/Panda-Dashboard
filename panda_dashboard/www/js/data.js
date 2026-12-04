@@ -120,7 +120,10 @@ window.HD = window.HD || {};
     const jobs = [loadToday, loadYesterday, loadDaily, loadTemps];
     if (HD.damp && HD.damp.enabled()) jobs.push(function loadDamp() { return HD.damp.load(); });
     // Each request gives up after 30 s (HD.ha.stats), so this can't stay "loading" for good
-    try { await Promise.all(jobs.map((j) => Promise.resolve().then(j).catch((e) => console.warn(j.name, e)))); }
+    try {
+      // Live rate history first: today's and yesterday's costs are priced from it
+      if (HD.tariff.load) await HD.tariff.load().catch((e) => console.warn('Tariff history unavailable', e));
+      await Promise.all(jobs.map((j) => Promise.resolve().then(j).catch((e) => console.warn(j.name, e)))); }
     finally { data.loading = false; }
     emit();
   }
