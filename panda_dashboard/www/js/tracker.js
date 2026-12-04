@@ -110,7 +110,7 @@ window.HD = window.HD || {};
       const res = await getJson('/api/tariffs');
       const mins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
       tariffCache = (res.periods || []).map((p) => ({
-        from: Date.parse(`${p.effective_from}T00:00:00`), name: p.name, dynamic: p.dynamic || '',
+        from: Date.parse(`${p.effective_from}T00:00:00`), name: p.name, dynamic: p.dynamic || '', live: !!p.live_rates,
         vat: 1 + (Number(p.vat_percent) || 0) / 100,
         bands: (p.import_bands || []).map((b) => ({ s: mins(b.start), e: mins(b.end), p: b.p_per_kwh / 100 })),
       })).filter((p) => Number.isFinite(p.from) && p.bands.length).sort((a, b) => a.from - b.from);
@@ -128,9 +128,10 @@ window.HD = window.HD || {};
       return p.bands.find((b) => (b.s <= b.e ? m >= b.s && m < b.e : m >= b.s || m < b.e)); };
     return {
       periodAt,
-      rate(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; const b = band(p, ts); return b ? b.p * p.vat : null; },
+      // A period following a live price sensor: the dashboard's live rate where it knows one
+      rate(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; if (p.live) { const r = HD.tariff.liveRate(ts); if (r != null) return r; } const b = band(p, ts); return b ? b.p * p.vat : null; },
       cheapest(ts) { const p = periodAt(ts); return p && !p.dynamic ? Math.min(...p.bands.map((b) => b.p)) * p.vat : null; },
-      isCheap(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; const b = band(p, ts); return !!b && b.p === Math.min(...p.bands.map((x) => x.p)); },
+      isCheap(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; if (p.live && HD.tariff.liveRate(ts) != null) return HD.tariff.isOffPeak(ts); const b = band(p, ts); return !!b && b.p === Math.min(...p.bands.map((x) => x.p)); },
     };
   }
 

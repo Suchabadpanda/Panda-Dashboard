@@ -101,6 +101,22 @@ HD.views = HD.views || {};
     return { start: start.getTime(), end: start.getTime() + len * 3600e3, t };
   }
 
+  // Extra cheap slot (E.ON Next Drive Smart, via config.tariffLive): "Cheap slot until 00:00"
+  // while one is on, or "Cheap slot 23:00–00:00" when the next starts within 12 hours.
+  // Back-to-back slots are shown as one.
+  function slotChip(ts) {
+    if (!HD.tariff.slots || !HD.tariff.liveOn()) return '';
+    const merged = [];
+    HD.tariff.slots().slice().sort((a, b) => a.start - b.start).forEach((s) => {
+      const last = merged[merged.length - 1];
+      if (last && s.start <= last.end) last.end = Math.max(last.end, s.end); else merged.push({ ...s });
+    });
+    const now = merged.find((s) => ts >= s.start && ts < s.end);
+    if (now) return `<span class="car-chip ok" title="The whole house is on the cheap rate">${icon('bolt')}Cheap slot until ${clock(now.end)}</span>`;
+    const next = merged.find((s) => s.start > ts && s.start - ts < 12 * 3600e3);
+    return next ? `<span class="car-chip" title="Planned cheap slot: the whole house gets the cheap rate">${icon('bolt')}Cheap slot ${clock(next.start)}–${clock(next.end)}</span>` : '';
+  }
+
   // 24 h price strip from now: cheap/peak hours, with the planned charge laid over it
   function priceStrip(ts, plan) {
     const h0 = new Date(ts); h0.setMinutes(0, 0, 0);
@@ -825,6 +841,7 @@ HD.views = HD.views || {};
       lowTyres ? chip(false, 'alert', `${lowTyres} tyre${lowTyres > 1 ? 's' : ''} low`) : '',
       softwareChip(swu),
       schedChips(schedule()),
+      slotChip(nowTs()),
     ].join('');
 
     const btn = (key, label, ic, action, extra = '') => {
