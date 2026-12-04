@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.143
+- Car card: cheap slot chip; car sessions use live rates where the tracker follows a price sensor
+
 ## 0.3.142
 - Tariff: price import from the live HA rate sensor (E.ON smart slots priced as cheap)
 
