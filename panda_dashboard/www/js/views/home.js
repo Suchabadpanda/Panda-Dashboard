@@ -395,6 +395,43 @@ HD.views = HD.views || {};
     p.then(() => HD.app.toast(`${sc.name}: done`)).catch((e) => HD.app.toast(`${sc.name} didn't work: ${e.message}`)).finally(() => { b.disabled = false; });
   });
 
+  // Upcoming E.ON Next smart-charging slots (config.tariffLive.schedule). The whole house
+  // gets the cheap rate during a slot. "Extra" marks a slot outside the fixed cheap window.
+  function slotsBlock(ts) {
+    const list = HD.tariff.upcoming ? HD.tariff.upcoming(ts) : null;
+    if (!list) return '';
+    const clock = (t) => HD.u.fmt(t, { hour: '2-digit', minute: '2-digit' });
+    const dayKey = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const today = dayKey(ts);
+    const dayLabel = (t) => {
+      const k = dayKey(t);
+      if (k === today) return new Date(t).getHours() >= 18 ? 'Tonight' : 'Today';
+      const tmr = new Date(today); tmr.setDate(tmr.getDate() + 1);
+      if (k === tmr.getTime()) return 'Tomorrow';
+      return HD.u.fmt(t, { weekday: 'short' });
+    };
+    const rate = HD.tariff.slotRate();
+    const now = list.find((s) => ts >= s.start && ts < s.end);
+    const rows = list.slice(0, 4).map((s) => {
+      const active = s === now;
+      const mins = Math.round((s.end - s.start) / 60e3); const h = Math.floor(mins / 60); const m = mins % 60;
+      const bits = [h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`];
+      if (s.kwh != null && s.kwh > 0) bits.push(kwh(s.kwh));
+      return `<li class="${active ? 'on' : ''}">
+          <span class="slot-day">${active ? 'Now' : esc(dayLabel(s.start))}</span>
+          <b>${active ? `until ${clock(s.end)}` : `${clock(s.start)}–${clock(s.end)}`}</b>
+          ${s.extra ? '<i class="slot-extra" title="Outside the normal cheap window">Extra</i>' : ''}
+          <small>${bits.join(' · ')}</small>
+        </li>`;
+    }).join('');
+    const title = 'Planned by E.ON Next for the car. The whole house gets the cheap rate during a slot.';
+    return `
+      <section class="now-block slots" title="${esc(title)}">
+        <h2>Cheap charging slots${rate != null ? ` <span class="slot-rate">${pence(rate)}</span>` : ''}</h2>
+        ${rows ? `<ul class="slot-list">${rows}</ul>` : '<p class="slot-none">No slots planned</p>'}
+      </section>`;
+  }
+
   // Heat pump efficiency from the Energy Tracker add-on (right column, above the front door)
   function copBlock() {
     const c = HD.tracker && HD.tracker.cop; if (!c) return '';
@@ -582,6 +619,7 @@ HD.views = HD.views || {};
         ${emsMode ? `<p class="bat-mode">Mode: <strong>${esc(emsMode)}</strong></p>` : ''}
         <div class="soc-bar" role="meter" aria-label="Battery charge" aria-valuenow="${soc ?? 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc ?? 0}%"></i></div>
       </section>
+      ${slotsBlock(now)}
       <section class="now-block today">
         <h2>Today so far</h2>
         <dl>

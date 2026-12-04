@@ -226,6 +226,16 @@ window.HD = window.HD || {};
     car('lock.model_y_lock', 'locked'); car('switch.model_y_sentry_mode', 'off'); car('cover.model_y_windows', 'closed');
     car('cover.model_y_froot', 'closed'); car('cover.model_y_boot', 'closed'); car('cover.model_y_charge_port_door', 'closed');
     car('climate.model_y_climate', 'off', { current_temperature: 14.5, temperature: 21, min_temp: 15, max_temp: 28, target_temp_step: 0.5, hvac_modes: ['off', 'heat_cool'] }); car('button.model_y_flash_lights', 'unknown');
+    // E.ON Next smart-charging plan (config.tariffLive): a slot on now (two back-to-back
+    // halves), one inside the fixed cheap window and an extra one tomorrow evening
+    const at = (dayOffset, hhmm) => { const d = new Date(SNAP); d.setDate(d.getDate() + dayOffset); const [h, m] = hhmm.split(':'); d.setHours(+h, +m, 0, 0); return d.toISOString(); };
+    st('sensor.tesla_model_y_smart_charging_schedule', 'scheduled', { friendly_name: 'Tesla Model Y Smart charging schedule', schedule: [
+      { start: at(0, '23:00'), end: at(0, '23:30'), type: 'SMART', energy_added_kwh: 3.6 },
+      { start: at(0, '23:30'), end: at(1, '00:00'), type: 'SMART', energy_added_kwh: 3.6 },
+      { start: at(1, '01:00'), end: at(1, '06:00'), type: 'SMART', energy_added_kwh: 28.4 },
+      { start: at(1, '17:30'), end: at(1, '18:30'), type: 'SMART', energy_added_kwh: 6.9 },
+    ] });
+    st('input_number.eon_smart_slot_rate', '0.065', { friendly_name: 'E.ON smart slot rate', unit_of_measurement: 'GBP/kWh' });
     // Fleet's schedule sensors (disabled by default in HA): a charge is scheduled for tonight
     car('binary_sensor.model_y_scheduled_charging_pending', 'on'); car('binary_sensor.model_y_preconditioning_enabled', 'on');
     car('binary_sensor.model_y_preconditioning', 'off'); car('binary_sensor.model_y_battery_heater', 'off');

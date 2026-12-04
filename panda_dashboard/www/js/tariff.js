@@ -55,6 +55,34 @@ window.HD = window.HD || {};
       .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
   }
   function slots() { return slotHist.concat(plannedSlots()); }
+
+  // Current and upcoming planned slots for display: back-to-back slots merged, with the
+  // planned kWh added up and `extra` set when any part falls outside the tariff's fixed
+  // cheap window (E.ON lists slots inside that window too). null when there's no schedule.
+  function upcoming(ts) {
+    const l = L(); if (!l || !l.schedule || !S().available(l.schedule)) return null;
+    const list = S().attr(l.schedule, 'schedule');
+    const raw = (Array.isArray(list) ? list : [])
+      .map((s) => ({ start: Date.parse(s.start), end: Date.parse(s.end), kwh: Number(s.energy_added_kwh ?? s.energyAddedKwh) }))
+      .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > ts && s.end > s.start)
+      .sort((a, b) => a.start - b.start);
+    const merged = [];
+    raw.forEach((s) => {
+      const k = Number.isFinite(s.kwh) ? s.kwh : null;
+      const last = merged[merged.length - 1];
+      if (last && s.start <= last.end) { last.end = Math.max(last.end, s.end); if (k != null) last.kwh = (last.kwh || 0) + k; }
+      else merged.push({ start: s.start, end: s.end, kwh: k });
+    });
+    merged.forEach((m) => {
+      m.extra = false;
+      for (let t = m.start; t < m.end; t += 15 * 60e3) if (!rowOffPeak(rowAt(t), t)) { m.extra = true; break; }
+    });
+    return merged;
+  }
+  function slotRate() {
+    const l = L(); const sr = l && l.slotRate ? S().num(l.slotRate) : null;
+    return sr != null ? sr : null;
+  }
   function inSlot(ts) { return slots().some((s) => ts >= s.start && ts < s.end); }
 
   function histRate(ts) {
@@ -178,5 +206,5 @@ window.HD = window.HD || {};
     slotHist = out; loadedAt = Date.now();
   }
 
-  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, inSlot, slots, liveOn, liveRate };
+  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, inSlot, slots, liveOn, liveRate, upcoming, slotRate };
 })();
