@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.142
+- Tariff: price import from the live HA rate sensor (E.ON smart slots priced as cheap)
+
 ## 0.3.141
 - Devices: ask before switching a smart plug on or off
 
