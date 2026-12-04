@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.144
+- Home: cheap charging slots card (upcoming E.ON Next smart-charging slots)
+
 ## 0.3.143
 - Car card: cheap slot chip; car sessions use live rates where the tracker follows a price sensor
 
