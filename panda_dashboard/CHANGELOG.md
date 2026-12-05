@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.145
+- Car page: follow E.ON Next's planned slots (plan, price strip, advice, chip)
+
 ## 0.3.144
 - Home: cheap charging slots card (upcoming E.ON Next smart-charging slots)
 
