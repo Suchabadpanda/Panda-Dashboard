@@ -53,7 +53,11 @@ HD.views = HD.views || {};
     const amps = Math.floor((spare * 1000) / 230);
     const mins = minutesToSwitch(ts);
     let verdict; let cls; let detail;
-    if (off) {
+    const slotNow = (eonSlots(ts) || []).find((s) => ts >= s.start && ts < s.end);
+    if (off && slotNow) {
+      verdict = 'Good time to charge'; cls = 'good';
+      detail = `E.ON cheap slot until ${clock(slotNow.end)} (${dur((slotNow.end - ts) / 60e3)} left). The whole house is on the cheap rate.`;
+    } else if (off) {
       verdict = 'Good time to charge'; cls = 'good';
       detail = `Cheap rate until ${String(t.offPeakEnd).padStart(2, '0')}:00 (${dur(mins)} left).`;
     } else if (amps >= 6) {
@@ -65,7 +69,12 @@ HD.views = HD.views || {};
         : `Exporting ${kw(spare)} of solar, enough to charge at ${Math.min(amps, 32)} A for less than the cheap rate (it only earns ${pence(t.export)} sold).`;
     } else {
       verdict = 'Wait for the cheap rate'; cls = 'bad';
-      detail = `Cheap rate starts in ${dur(mins)} at ${String(t.offPeakStart).padStart(2, '0')}:00.${spare > 0.1 ? ` Spare solar is only ${kw(spare)} right now.` : ''}`;
+      const nextSlot = (eonSlots(ts) || []).find((s) => s.start > ts);
+      const startsAt = nextSlot && nextSlot.start - ts < mins * 60e3 ? nextSlot.start : null;
+      detail = startsAt
+        ? `E.ON's next cheap slot starts in ${dur((startsAt - ts) / 60e3)} at ${clock(startsAt)}.`
+        : `Cheap rate starts in ${dur(mins)} at ${String(t.offPeakStart).padStart(2, '0')}:00.`;
+      if (spare > 0.1) detail += ` Spare solar is only ${kw(spare)} right now.`;
     }
     const pack = ev.batteryKwh || 60;
     const step = pack / 10;
@@ -105,17 +114,17 @@ HD.views = HD.views || {};
   // while one is on, or "Cheap slot 23:00–00:00" when the next starts within 12 hours.
   // Back-to-back slots are shown as one.
   function slotChip(ts) {
-    if (!HD.tariff.slots || !HD.tariff.liveOn()) return '';
-    const merged = [];
-    HD.tariff.slots().slice().sort((a, b) => a.start - b.start).forEach((s) => {
-      const last = merged[merged.length - 1];
-      if (last && s.start <= last.end) last.end = Math.max(last.end, s.end); else merged.push({ ...s });
-    });
-    const now = merged.find((s) => ts >= s.start && ts < s.end);
+    const list = HD.tariff.upcoming ? HD.tariff.upcoming(ts) : null;
+    if (!list || !list.length) return '';
+    const now = list.find((s) => ts >= s.start && ts < s.end);
     if (now) return `<span class="car-chip ok" title="The whole house is on the cheap rate">${icon('bolt')}Cheap slot until ${clock(now.end)}</span>`;
-    const next = merged.find((s) => s.start > ts && s.start - ts < 12 * 3600e3);
+    const next = list.find((s) => s.start > ts && s.start - ts < 12 * 3600e3);
     return next ? `<span class="car-chip" title="Planned cheap slot: the whole house gets the cheap rate">${icon('bolt')}Cheap slot ${clock(next.start)}–${clock(next.end)}</span>` : '';
   }
+
+  // E.ON's planned slots (HD.tariff.upcoming): null without a schedule sensor
+  const eonSlots = (ts) => (HD.tariff.upcoming ? HD.tariff.upcoming(ts) : null);
+  const slotsText = (list) => list.map((s) => `${clock(s.start)}–${clock(s.end)}`).join(', ');
 
   // 24 h price strip from now: cheap/peak hours, with the planned charge laid over it
   function priceStrip(ts, plan) {
@@ -124,7 +133,7 @@ HD.views = HD.views || {};
     for (let i = 0; i < 24; i++) {
       const a = h0.getTime() + i * 3600e3;
       const cheap = HD.tariff.isOffPeak(a + 1);
-      const charging = plan && a + 3600e3 > plan.start && a < plan.end;
+      const charging = plan && [].concat(plan).some((p) => a + 3600e3 > p.start && a < p.end);
       cells.push(`<i class="${cheap ? 'cheap' : 'peak'}${charging ? ' plan' : ''}" title="${hh(new Date(a).getHours())} · ${pence(HD.tariff.importRate(a + 1))}"></i>`);
     }
     const labels = [0, 6, 12, 18].map((i) => `<span style="left:${(i / 24) * 100}%">${i === 0 ? 'Now' : hh(h0.getHours() + i)}</span>`).join('');
@@ -182,8 +191,11 @@ HD.views = HD.views || {};
       const sess = S().num(ev.session);
       const e = chargeEta(ts, soc, limit, live);
       const rate = HD.tariff.importRate(ts);
+      const ls = eonSlots(ts);
+      const slotNote = ls && ls.length ? `<p class="sub">E.ON slots: ${slotsText(ls.slice(0, 4))}</p>` : '';
       return `<h3 class="sub-head">Charging now</h3>
-        ${priceStrip(ts, { start: ts, end: e.stopAt || e.at })}
+        ${priceStrip(ts, ls && ls.length ? ls : { start: ts, end: e.stopAt || e.at })}
+        ${slotNote}
         <dl class="kv plan-kv">
           <div><dt>Power</dt><dd>${kw(live)}</dd></div>
           <div><dt>Added this session</dt><dd>${kwh(sess)}</dd></div>
@@ -192,6 +204,28 @@ HD.views = HD.views || {};
         </dl>`;
     }
     if (needKwh < 0.5) return `<h3 class="sub-head">Tonight's plan</h3>${priceStrip(ts, null)}<p class="sub">Already at its ${pct(limit)} limit. Nothing to charge tonight.</p>`;
+
+    // E.ON Next decides when the car charges: show its planned slots
+    // (slots starting within 18 h: tonight's charge, not a later plan)
+    const allSlots = eonSlots(ts);
+    const ls = allSlots ? allSlots.filter((s) => s.start - ts < 18 * 3600e3) : null;
+    if (ls && ls.length) {
+      const first = ls[0]; const last = ls[ls.length - 1];
+      const planned = ls.reduce((a, s) => a + (s.kwh || 0), 0);
+      const kwhEst = planned > 0 ? planned : needKwh;
+      const cost = ls.reduce((a, s) => {
+        const k = planned > 0 ? (s.kwh || 0) : needKwh * ((s.end - s.start) / ls.reduce((b, x) => b + x.end - x.start, 0));
+        return a + k * HD.tariff.importRate(Math.max(ts, s.start) + 1);
+      }, 0);
+      const lead = plugged
+        ? (first.start <= ts ? `Plugged in. Cheap slot now, until ${clock(first.end)}` : `Plugged in. E.ON charges from ${clock(first.start)}`)
+        : `Plug in before ${clock(first.start)}`;
+      return `<h3 class="sub-head">Tonight's plan</h3>
+        ${priceStrip(ts, ls)}
+        <p class="plan-line"><strong>${lead}:</strong> ${pct(soc)} → ${pct(limit)}, done by ${clock(last.end)}. About ${kwh(kwhEst, 0)} for ≈ ${gbp(cost)}.</p>
+        <p class="sub">E.ON's slots: ${slotsText(ls.slice(0, 4))}${ls.length > 4 ? '…' : ''}. The whole house gets the cheap rate in these slots.</p>`;
+    }
+    const noPlan = ls && plugged ? '<p class="sub">E.ON hasn\'t planned a charge yet. Estimate from the cheap window:</p>' : '';
 
     const w = cheapWindow(ts);
     const sc = schedule();
@@ -212,6 +246,7 @@ HD.views = HD.views || {};
       ? `Plugged in. Charging from ${startTxt}`
       : `Plug in before ${clock(w.start)}`;
     return `<h3 class="sub-head">Tonight's plan</h3>
+      ${noPlan}
       ${priceStrip(ts, { start: Math.max(ts, w.start), end: finish })}
       <p class="plan-line"><strong>${lead}:</strong> ${pct(soc)} → ${pct(limit)} by about ${clock(finish)}, roughly ${kwh(needKwh, 0)} for ≈ ${gbp(cost)}.</p>
       ${peakKwh > 0.5 ? `<p class="sub">That's more than the cheap window holds, so ${kwh(peakKwh, 0)} would be at the ${pence(w.t.peak)} peak rate. Lower the limit or top up across two nights to avoid it.</p>` : ''}

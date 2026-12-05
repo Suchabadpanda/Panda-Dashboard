@@ -148,16 +148,22 @@ window.HD = window.HD || {};
     return out;
   }
 
+  // Inside a slot from the schedule sensor alone (works even when the rate sensor doesn't)
+  function inPlanned(ts) { return plannedSlots().some((s) => ts >= s.start && ts < s.end); }
+
   function isOffPeak(ts) {
     const r = liveRate(ts);
     if (r != null) return r <= threshold(ts);
+    if (inPlanned(ts)) return true;
     return rowOffPeak(rowAt(ts), ts);
   }
 
   function importRate(ts) {
     const r = liveRate(ts);
     if (r != null) return r;
-    const t = rowAt(ts); return rowOffPeak(t, ts) ? t.offPeak : t.peak;
+    const t = rowAt(ts);
+    if (inPlanned(ts)) { const sr = slotRate(); return sr != null ? sr : t.offPeak; }
+    return rowOffPeak(t, ts) ? t.offPeak : t.peak;
   }
 
   // Price hourly statistics rows ({start, change}) → { kwh, cost, offPeakKwh }.
