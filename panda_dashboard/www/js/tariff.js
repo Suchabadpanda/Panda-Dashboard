@@ -168,7 +168,9 @@ window.HD = window.HD || {};
 
   // Price hourly statistics rows ({start, change}) → { kwh, cost, offPeakKwh }.
   // With live rates each hour is priced at its average over 5-minute steps, so a slot
-  // that starts or ends mid-hour is split by the minute.
+  // that starts or ends mid-hour is split by the minute. Each step is sampled at its
+  // middle, not its start, so a rate sensor that changes a few seconds late at a
+  // boundary (e.g. midnight) doesn't put a whole step at the old rate.
   function priceImport(rows) {
     let kwh = 0; let cost = 0; let off = 0;
     const live = liveOn();
@@ -177,7 +179,7 @@ window.HD = window.HD || {};
       kwh += v;
       if (!live) { cost += v * importRate(r.start); if (isOffPeak(r.start)) off += v; return; }
       let sum = 0; let cheapN = 0; const N = 12;
-      for (let i = 0; i < N; i++) { const ts = r.start + i * 300e3 + 1; sum += importRate(ts); if (isOffPeak(ts)) cheapN++; }
+      for (let i = 0; i < N; i++) { const ts = r.start + i * 300e3 + 150e3; sum += importRate(ts); if (isOffPeak(ts)) cheapN++; }
       cost += v * (sum / N); off += v * (cheapN / N);
     });
     return { kwh, cost, offPeakKwh: off };
