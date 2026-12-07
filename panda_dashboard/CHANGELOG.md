@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.146
+- Tariff: sample each 5-min step at its middle so a late rate change at midnight isn't counted as peak
+
 ## 0.3.145
 - Car page: follow E.ON Next's planned slots (plan, price strip, advice, chip)
 
