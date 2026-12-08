@@ -141,7 +141,10 @@ window.HD = window.HD || {};
     if (HD.trv) HD.trv.extraIds().forEach((id) => ids.add(id));
     if (HD.week) HD.week.extraIds().forEach((id) => ids.add(id));
     // Live COP for Home's COP card (shown only if Home Assistant has it)
-    if (HD.config.heatPump) ids.add(HD.config.heatPump.copNow || 'sensor.heat_pump_cop_now');
+    if (HD.config.heatPump) {
+      ids.add(HD.config.heatPump.copNow || 'sensor.heat_pump_cop_now');
+      ids.add(HD.config.heatPump.flowRate || 'sensor.heat_pump_flow_rate');
+    }
     return [...ids].filter((id) => !/^(js|css|data)\./.test(id));
   }
 

@@ -213,6 +213,9 @@ window.HD = window.HD || {};
     } else {
       key = 'other'; label = 'Running'; note = 'Defrost or pump run';
     }
+    // Water flow through the heat pump (LocalThings' reading of the unit's own flow meter)
+    const lpm = S().num(c.flowRate || 'sensor.heat_pump_flow_rate');
+    if (key !== 'rest' && lpm != null && lpm > 0) note += ` · ${Math.round(lpm)} L/min`;
     return { key, label, note, running, power: kw, hotWater, likely, heatingSeen, delayed, heatingOn, waterKnown: wh != null, heatingKnown: cl != null, flow, flowTarget, rise, climb };
   }
 
