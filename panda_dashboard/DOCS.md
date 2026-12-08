@@ -21,6 +21,9 @@ the meter before it, and the card's tooltip says so. The card also shows the liv
 ("Now", only while the compressor runs) from `heatPump.copNow` in `config.js` (default
 `sensor.heat_pump_cop_now`). The heat pump card shows the water flow rate under
 its note while it runs, from `heatPump.flowRate` (default `sensor.heat_pump_flow_rate`).
+It also shows the primary water pressure from `heatPump.pressure` (default
+`sensor.heat_pump_water_pressure`, in bar). It turns amber and adds an Attention item below
+`pressureLow` (1.0 bar) or above `pressureHigh` (2.5 bar), and red below `pressureCritical` (0.7 bar).
 
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through

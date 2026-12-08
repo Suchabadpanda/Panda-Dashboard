@@ -1150,6 +1150,8 @@ a.chip { text-decoration: none; }
 .hp-lamp.on .ic { color: var(--lamp); }
 @keyframes lamp-pulse { 50% { box-shadow: 0 0 4px color-mix(in oklab, var(--lamp) 20%, transparent); } }
 .hp-note { min-height: 1em; }
+.node p.hp-press.low, .node p.hp-press.high { color: var(--warning); }
+.node p.hp-press.critical { color: var(--critical); font-weight: 600; }
 .link:has(.mode-heat) .f-hp { --c: var(--warm); }
 .link:has(.mode-water) .f-hp, .link:has(.mode-both) .f-hp { --c: #4aa8e8; }
 @media (forced-colors: active) { .hp-lamp.on { border: 2px solid CanvasText; } }
@@ -1200,6 +1202,7 @@ body { font-variant-numeric: tabular-nums; }
 .room-meta > * { flex: none; }
 .node h4, .node p { overflow-wrap: anywhere; }
 .node > p:not(.sub), .node > p.sub, .node.heatpump .hp-note { min-height: 2.9em; min-height: 2lh; }
+.node.heatpump .hp-press { min-height: 1.45em; min-height: 1lh; }
 .greeting .summary { min-height: 1.6em; align-content: flex-start; }
 .now-block.battery > p:not(.big) { min-height: 1.5em; min-height: 1lh; }
 .now-block.battery > p.bat-mode { min-height: 0; margin: 0 0 6px; font-size: 13px; color: var(--muted); }

@@ -97,6 +97,7 @@ window.HD = window.HD || {};
     ['sensor.heat_pump_energy_today', '11.279', 'kWh', 'Heat pump energy today', 'energy'],
     ['sensor.hot_water_tank_temperature', '19', '°C', 'Hot water tank temperature', 'temperature'],
     ['binary_sensor.legionella_cycle', 'off', '', 'Legionella cycle', 'heat'],
+    ['sensor.heat_pump_water_pressure', '1.6', 'bar', 'Heat pump water pressure', 'pressure'],
     ['water_heater.heat_pump', 'off', '', 'Heat pump'],
     ['climate.heat_pump_indoor1', 'off', '', 'Heat pump INDOOR1'],
     // EV

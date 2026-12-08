@@ -175,6 +175,8 @@ HD.config = {
     legionella: 'binary_sensor.legionella_cycle',
     waterHeater: 'water_heater.heat_pump',
     climate: 'climate.heat_pump_indoor1',
+    // Primary water pressure on the Home heat pump card, with Attention items outside the range (bar)
+    // pressure: 'sensor.heat_pump_water_pressure', pressureLow: 1.0, pressureCritical: 0.7, pressureHigh: 2.5,
     // Gas comparison on Home's COP card (replaces the Design figure): gas unit rate in £/kWh inc. VAT
     // and the boiler efficiency you'd compare against. Breakeven COP = electricity rate × efficiency ÷ gas rate.
     gas: { rate: 0.0653, efficiency: 0.9 },

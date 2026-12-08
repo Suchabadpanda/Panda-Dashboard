@@ -230,5 +230,28 @@ window.HD = window.HD || {};
     </span>`;
   }
 
-  HD.heatpump = { mode, lampsHtml, kw: kwNow };
+  // Primary water pressure (LocalThings' reading of the unit's own pressure sensor), in bar.
+  // level: 'low' below pressureLow (default 1.0), 'critical' below pressureCritical (0.7),
+  // 'high' above pressureHigh (2.5; the relief valve is normally 3 bar). null if no reading.
+  function pressure() {
+    const c = HD.config.heatPump || {};
+    const id = c.pressure || 'sensor.heat_pump_water_pressure';
+    let v = S().num(id);
+    if (v == null) return null;
+    const unit = String(S().attr(id, 'unit_of_measurement') || 'bar').toLowerCase();
+    if (unit === 'kpa') v /= 100; else if (unit === 'psi') v /= 14.5038; else if (unit === 'mbar') v /= 1000;
+    const low = c.pressureLow ?? 1.0; const crit = c.pressureCritical ?? 0.7; const high = c.pressureHigh ?? 2.5;
+    const level = v < crit ? 'critical' : v < low ? 'low' : v > high ? 'high' : 'ok';
+    return { bar: v, level, low, high };
+  }
+
+  function pressureAlerts() {
+    const p = pressure();
+    if (!p || p.level === 'ok') return [];
+    const b = `${p.bar.toFixed(1)} bar`;
+    if (p.level === 'high') return [['gauge', `Heat pump water pressure high: ${b}`, 'warning']];
+    return [['gauge', `Heat pump water pressure low: ${b} (top up to about ${p.low.toFixed(1)}–1.5 bar)`, p.level === 'critical' ? 'critical' : 'warning']];
+  }
+
+  HD.heatpump = { mode, lampsHtml, kw: kwNow, pressure, pressureAlerts };
 })();

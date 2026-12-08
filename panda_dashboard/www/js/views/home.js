@@ -168,6 +168,7 @@ HD.views = HD.views || {};
     // Standby draw (controls, circulation) isn't "running"; config.heatPump.runningAbove sets the line
     const hpOn = hpP > (HD.config.heatPump.runningAbove ?? 0.1);
     const hpm = HD.heatpump.mode();
+    const hpPress = HD.heatpump.pressure();
     const evP = S().num(HD.config.ev.power) || 0;
     const evState = S().state(HD.config.ev.status);
     const tank = S().num(HD.config.heatPump.tankTemp);
@@ -230,6 +231,7 @@ HD.views = HD.views || {};
           ${HD.heatpump.lampsHtml(hpm)}
           <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
           <p class="sub">Tank ${temp(tank)}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
+          ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar)">Pressure ${hpPress.bar.toFixed(1)} bar</p>` : ''}
         </div>
         </div>
         <div class="link">
@@ -599,6 +601,7 @@ HD.views = HD.views || {};
     const lastBackup = S().state(HD.config.devices.backupLast);
     if (lastBackup && Date.now() - Date.parse(lastBackup) > 8 * 864e5) alerts.push(['alert', `No HA backup since ${ago(lastBackup)}`, 'warning']);
     if (S().state(HD.config.heatPump.legionella) === 'on') alerts.push(['flame', 'Legionella cycle running', 'info']);
+    alerts.push(...HD.heatpump.pressureAlerts());
     if (HD.doorbell) alerts.push(...HD.doorbell.alerts());
     if (HD.dishwasher) alerts.push(...HD.dishwasher.alerts());
     if (HD.vacuum && HD.vacuum.alerts) alerts.push(...HD.vacuum.alerts());
