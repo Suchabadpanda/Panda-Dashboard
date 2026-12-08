@@ -1,5 +1,9 @@
 /*
- * Washing machine (Samsung via Home Assistant's SmartThings integration).
+ * Washing machine (Samsung via Home Assistant's SmartThings integration, or LocalThings).
+ * LocalThings (local, no cloud) differs from SmartThings: the machine state is idle / active /
+ * pause, its phases have their own names (laundrysensing, prewash…), it starts, pauses and
+ * stops with button.<p>_start / _pause / _stop instead of the operating-state select, and
+ * rinses are a select. Both work: the buttons are used when they exist.
  *  - a chip on its room in the Home house drawing (links to Devices)
  *  - a card on Devices: what it's doing, the phase, progress, finish time, the last wash,
  *    start / pause / resume / stop, and its settings (temperature, spin, rinses, bubble soak)
@@ -39,14 +43,17 @@ window.HD = window.HD || {};
       job: `sensor.${p}_job_state`, progress: `sensor.${p}_progress`, finish: `sensor.${p}_completion_time`,
       control: `select.${p}`, remote: `binary_sensor.${p}_remote_control`, childLock: `binary_sensor.${p}_child_lock`,
       temperature: `select.${p}_water_temperature`, spin: `select.${p}_spin_level`,
-      rinse: `number.${p}_rinse_cycles`, bubbleSoak: `switch.${p}_bubble_soak`,
+      rinse: S().get(`select.${p}_rinse_cycles`) ? `select.${p}_rinse_cycles` : `number.${p}_rinse_cycles`,
+      bubbleSoak: `switch.${p}_bubble_soak`,
+      buttons: { run: `button.${p}_start`, pause: `button.${p}_pause`, stop: `button.${p}_stop` },
       ...c,
     };
   }
   const extraIds = () => {
     if (!enabled()) return [];
-    const c = cfg();
-    return [c.job, c.progress, c.finish, c.control, c.remote, c.childLock, c.temperature, c.spin, c.rinse, c.bubbleSoak].filter(Boolean);
+    const c = cfg(); const b = c.buttons || {};
+    return [c.job, c.progress, c.finish, c.control, c.remote, c.childLock, c.temperature, c.spin, c.rinse, c.bubbleSoak,
+      b.run, b.pause, b.stop].filter(Boolean);
   };
 
   const JOB = {
@@ -54,14 +61,19 @@ window.HD = window.HD || {};
     rinse: 'Rinsing', ai_rinse: 'Rinsing', spin: 'Spinning', ai_spin: 'Spinning', drying: 'Drying', cooling: 'Cooling down',
     delay_wash: 'Waiting to start', finish: 'Finished', air_wash: 'Air wash', wrinkle_prevent: 'Anti-crease',
     freeze_protection: 'Frost protection',
+    // LocalThings' names
+    idle: '', laundrysensing: 'Weighing the load', weightsensing: 'Weighing the load', prewash: 'Pre-wash',
+    predrain: 'Draining', delaywash: 'Waiting to start', airwashing: 'Air wash', aidrying: 'Drying',
+    dryingwithdooropen: 'Drying', sanitizing: 'Sanitising', steaming: 'Steaming',
   };
+  const RUN_STATES = new Set(['run', 'active']);   // SmartThings / LocalThings
   const tempName = (v) => (v === 'cold' ? 'Cold' : v === 'none' ? 'None' : /^\d+$/.test(v) ? `${v}°` : HD.u.cap(String(v).replace(/_/g, ' ')));
   const spinName = (v) => (v === 'rinse_hold' ? 'Rinse hold' : v === 'no_spin' ? 'No spin' : /^\d+$/.test(v) ? `${v}` : HD.u.cap(String(v).replace(/_/g, ' ')));
 
   const avail = (id) => !!id && S().available(id);
   const online = () => avail(cfg().state);
   const st = () => String(S().state(cfg().state) || '').toLowerCase();
-  const running = () => online() && st() === 'run';
+  const running = () => online() && RUN_STATES.has(st());
   const paused = () => online() && st() === 'pause';
   const busy = () => running() || paused();
   const job = () => String(S().state(cfg().job) || '').toLowerCase();
@@ -85,7 +97,7 @@ window.HD = window.HD || {};
       // A wash = from the first "run" after anything else to the next state that's neither run nor pause
       let start = null; let found = null;
       rows.forEach((r) => {
-        const on = r.s === 'run' || r.s === 'pause';
+        const on = RUN_STATES.has(r.s) || r.s === 'pause';
         if (on && start == null) start = r.t;
         else if (!on && start != null) { found = { start, end: r.t }; start = null; }
       });
@@ -150,7 +162,11 @@ window.HD = window.HD || {};
     pick(c.spin, 'Spin (rpm)', spinName, []);
     const extras = [];
     if (avail(c.rinse)) {
-      const v = S().num(c.rinse); const min = S().attr(c.rinse, 'min') ?? 0; const max = S().attr(c.rinse, 'max') ?? 5;
+      // number (SmartThings: min/max) or select (LocalThings: options '0'…'5')
+      const opts = (S().attr(c.rinse, 'options') || []).map(Number).filter(Number.isFinite);
+      const v = S().num(c.rinse);
+      const min = opts.length ? Math.min(...opts) : S().attr(c.rinse, 'min') ?? 0;
+      const max = opts.length ? Math.max(...opts) : S().attr(c.rinse, 'max') ?? 5;
       extras.push(`<span class="wm-step" aria-label="Rinse cycles">Rinses
         <button class="chip" data-wm-set="rinse" data-wm-id="${esc(c.rinse)}" data-wm-val="${(v ?? 0) - 1}" aria-label="Fewer rinses" ${canSet && v != null && v > min ? '' : 'disabled'}>−</button>
         <strong>${v == null ? '–' : Math.round(v)}</strong>
@@ -212,7 +228,11 @@ window.HD = window.HD || {};
 
   function send(kind, id, val) {
     if (kind === 'select') return HD.ha.callService('select', 'select_option', { entity_id: id, option: val });
-    if (kind === 'rinse') return HD.ha.callService('number', 'set_value', { entity_id: id, value: Number(val) });
+    if (kind === 'rinse') {
+      return id.startsWith('select.')
+        ? HD.ha.callService('select', 'select_option', { entity_id: id, option: String(Number(val)) })
+        : HD.ha.callService('number', 'set_value', { entity_id: id, value: Number(val) });
+    }
     if (kind === 'switch') return HD.ha.callService('switch', val === 'on' ? 'turn_on' : 'turn_off', { entity_id: id });
     return Promise.reject(new Error('unknown setting'));
   }
@@ -231,7 +251,11 @@ window.HD = window.HD || {};
     if (a === 'stop' && !window.confirm(`Stop the ${c.name.toLowerCase()}? The wash will be cancelled.`)) return;
     if (a === 'run' && !paused() && !window.confirm(`Start the ${c.name.toLowerCase()} on the programme set on its dial?`)) return;
     b.disabled = true;
-    const go = S().mode === 'demo' ? demoRun(a) : HD.ha.callService('select', 'select_option', { entity_id: c.control, option: a });
+    // LocalThings: press its Start (also resumes) / Pause / Stop button; SmartThings: set the operating-state select
+    const btn = c.buttons && c.buttons[a];
+    const go = S().mode === 'demo' ? demoRun(a)
+      : btn && S().get(btn) ? HD.ha.callService('button', 'press', { entity_id: btn })
+      : HD.ha.callService('select', 'select_option', { entity_id: c.control, option: a });
     Promise.resolve(go)
       .then(() => HD.app.toast({ run: paused() ? 'Resuming the wash' : 'Starting the wash', pause: 'Pausing the wash', stop: 'Stopping the wash' }[a] || 'Sent'))
       .catch((e) => HD.app.toast(`The washing machine didn't accept it: ${e.message || e}`))

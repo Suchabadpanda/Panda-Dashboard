@@ -239,9 +239,9 @@ max: 5
 
 ## Washing machine
 
-A **Washing machine** card on Devices for a Samsung washer added through Home Assistant's SmartThings integration. It shows what the machine is doing, the wash phase (weighing, washing, rinsing, spinning), a progress bar, the finish time, Smart control and child lock, and the last wash (start, end and length) from history. Buttons: Start, Pause, Resume and Stop (Stop asks first). While it isn't washing you can set the temperature, spin speed, number of rinses and bubble soak. A chip on the room's Home tile links to the card, and Attention shows "finished: ready to unload" for `doneAlertHours` after a wash (default 2; 0 turns it off).
+A **Washing machine** card on Devices for a Samsung washer added through Home Assistant's SmartThings integration or [LocalThings](https://github.com/mbillow/localthings) (local, no cloud). It shows what the machine is doing, the wash phase (weighing, washing, rinsing, spinning), a progress bar, the finish time, Smart control and child lock, and the last wash (start, end and length) from history. Buttons: Start, Pause, Resume and Stop (Stop asks first). While it isn't washing you can set the temperature, spin speed, number of rinses and bubble soak. A chip on the room's Home tile links to the card, and Attention shows "finished: ready to unload" for `doneAlertHours` after a wash (default 2; 0 turns it off).
 
-1. Add the SmartThings integration with the washer.
+1. Add the SmartThings integration with the washer, or LocalThings. With LocalThings, rename its entities to the names below (`sensor.washing_machine_machine_state`, `_job_state` for its Progress, `_progress` for Progress percent, `_completion_time` for Estimated finish, `select.washing_machine_water_temperature`, `_spin_level`, `binary_sensor.washing_machine_remote_control` for Smart control); its Start / Pause / Stop buttons and rinse select are used automatically.
 2. In `config.js`:
 
    ```js
