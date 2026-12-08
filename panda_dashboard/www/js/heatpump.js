@@ -215,8 +215,8 @@ window.HD = window.HD || {};
     }
     // Water flow through the heat pump (LocalThings' reading of the unit's own flow meter)
     const lpm = S().num(c.flowRate || 'sensor.heat_pump_flow_rate');
-    if (key !== 'rest' && lpm != null && lpm > 0) note += ` · ${Math.round(lpm)} L/min`;
-    return { key, label, note, running, power: kw, hotWater, likely, heatingSeen, delayed, heatingOn, waterKnown: wh != null, heatingKnown: cl != null, flow, flowTarget, rise, climb };
+    const flowRate = key !== 'rest' && lpm != null && lpm > 0 ? lpm : null;
+    return { flowRate, key, label, note, running, power: kw, hotWater, likely, heatingSeen, delayed, heatingOn, waterKnown: wh != null, heatingKnown: cl != null, flow, flowTarget, rise, climb };
   }
 
   // Two small lamps: radiator and tap. Lit = that job is active now; dim outline = switched on but idle.

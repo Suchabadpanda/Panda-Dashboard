@@ -228,8 +228,8 @@ HD.views = HD.views || {};
           <div class="node-head"><svg class="fan" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="7" width="42" height="34" rx="4"/><circle cx="24" cy="24" r="11"/><path d="M24 24c0-6 3-9 6-9M24 24c6 0 9 3 9 6M24 24c0 6-3 9-6 9M24 24c-6 0-9-3-9-6"/></svg><h4>Heat pump</h4></div>
           ${hpOn ? nodeVal(hpm.label, kw(hpP)) : nodeVal(hpP >= 0.05 ? `${kw(hpP)} standby` : '', 'Resting')}
           ${HD.heatpump.lampsHtml(hpm)}
-          <p class="sub hp-note">${esc(hpm.note)}</p>
-          <p class="sub">Tank ${temp(tank)} · ${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
+          <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
+          <p class="sub">Tank ${temp(tank)}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
         </div>
         </div>
         <div class="link">
