@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.150
+- Heat pump card: flow rate and today's kWh on their own lines
+
 ## 0.3.149
 - Heat pump card: show the water flow rate while it runs
 
