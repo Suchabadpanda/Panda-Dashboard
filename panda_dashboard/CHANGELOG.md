@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.149
+- Heat pump card: show the water flow rate while it runs
+
 ## 0.3.148
 - COP card: live COP from Home Assistant, 12-month SCOP, says when the tracker's figures are metered
 
