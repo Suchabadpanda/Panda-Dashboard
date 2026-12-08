@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.148
+- COP card: live COP from Home Assistant, 12-month SCOP, says when the tracker's figures are metered
+
 ## 0.3.147
 - Washer card: support LocalThings (local Samsung) as well as SmartThings
 
