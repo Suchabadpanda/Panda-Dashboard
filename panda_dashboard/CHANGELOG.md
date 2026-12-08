@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.151
+- Heat pump card: primary water pressure, with Attention items outside the normal range
+
 ## 0.3.150
 - Heat pump card: flow rate and today's kWh on their own lines
 
