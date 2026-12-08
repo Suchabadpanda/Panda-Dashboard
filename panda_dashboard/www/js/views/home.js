@@ -438,8 +438,15 @@ HD.views = HD.views || {};
     const f = (v) => (v == null ? '–' : v.toFixed(2));
     const heat = c.todayHeat != null && c.todayKwh != null
       ? `<p class="cop-heat">${esc(String(c.todayHeat))} kWh of heat from ${esc(String(c.todayKwh))} kWh of electricity</p>` : '';
+    // Live COP from Home Assistant while the compressor runs (unavailable otherwise: left out)
+    const hp = HD.config.heatPump || {};
+    const now = S().num(hp.copNow || 'sensor.heat_pump_cop_now');
+    const since = c.meteredFrom ? HD.u.fmt(new Date(`${c.meteredFrom}T00:00`), { day: 'numeric', month: 'short' }) : '';
+    const title = c.metered
+      ? `Heat out ÷ electricity in, from the Energy Tracker: measured with the heat meter since ${since}, modelled before it (calibrated by the meter)`
+      : 'Estimated by the Energy Tracker (no heat meter): heat out ÷ electricity in';
     return `
-      <section class="now-block cop" title="Estimated by the Energy Tracker (no heat meter): heat out ÷ electricity in">
+      <section class="now-block cop" title="${esc(title)}">
         <h2>Heat pump COP</h2>
         <div class="cop-main">
           <div><span>Heating</span><b>${f(c.heating)}</b></div>
@@ -447,9 +454,11 @@ HD.views = HD.views || {};
         </div>
         ${heat}
         <dl class="cop-facts">
+          ${now != null ? `<div><dt>Now</dt><dd>${f(now)}</dd></div>` : ''}
           <div><dt>Today</dt><dd>${f(c.today)}</dd></div>
           <div><dt>Yesterday</dt><dd>${f(c.yesterday)}</dd></div>
           <div><dt>This month</dt><dd>${f(c.month)}</dd></div>
+          ${c.year != null ? `<div><dt>12 months</dt><dd>${f(c.year)}</dd></div>` : ''}
           ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
         ${copBar(c)}

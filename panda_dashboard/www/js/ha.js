@@ -140,6 +140,8 @@ window.HD = window.HD || {};
     if (HD.dishwasher && HD.dishwasher.extraIds) HD.dishwasher.extraIds().forEach((id) => ids.add(id));
     if (HD.trv) HD.trv.extraIds().forEach((id) => ids.add(id));
     if (HD.week) HD.week.extraIds().forEach((id) => ids.add(id));
+    // Live COP for Home's COP card (shown only if Home Assistant has it)
+    if (HD.config.heatPump) ids.add(HD.config.heatPump.copNow || 'sensor.heat_pump_cop_now');
     return [...ids].filter((id) => !/^(js|css|data)\./.test(id));
   }
 

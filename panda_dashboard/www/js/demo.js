@@ -571,7 +571,7 @@ window.HD = window.HD || {};
     washerLast: { start: SNAP - 864e5 - 3 * 3600e3, end: SNAP - 864e5 - 3 * 3600e3 + 68 * 60e3 },   // yesterday's wash; this one is still running
     trackerIncomeYesterday: { gbp: 3.10, entries: 1, pending: 0, estimated: false },
     trackerIncome: { gbp: 1.85, entries: 1, pending: 0, estimated: true, netAfter: null },
-    trackerCop: { today: 4.42, todayKwh: 7.1, todayHeat: 31, heating: 4.47, hotWater: 4.76, yesterday: 2.9, month: 3.63, design: 3.78, eta: 0.495, measured: true },
+    trackerCop: { today: 4.42, todayKwh: 7.1, todayHeat: 31, heating: 4.47, hotWater: 4.76, yesterday: 2.9, month: 3.63, year: 3.41, design: 3.78, eta: 0.495, measured: true, metered: true, meteredFrom: '2026-12-08' },
     start() {
       HD.store.states = buildStates();
       if (HD.ac) HD.ac.setExtras({ 'climate.living_room': ['select.living_room_vane_position', 'switch.living_room_beeper', 'switch.living_room_display'] });

@@ -15,6 +15,12 @@ Optional `gas_rate` (£ per kWh including VAT) and `boiler_efficiency` (0.9 = 90
 gas breakeven bar on Home's heat pump COP card. Both can also be set from the dashboard's
 Settings, under the electricity tariff.
 
+Home's heat pump COP card comes from the Energy Tracker add-on. Once the tracker has a heat
+meter (its `heat_meter_*` options), its figures are measured from then on and calibrated by
+the meter before it, and the card's tooltip says so. The card also shows the live COP
+("Now", only while the compressor runs) from `heatPump.copNow` in `config.js` (default
+`sensor.heat_pump_cop_now`), and the last 12 months' SCOP.
+
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through
 the Supervisor).

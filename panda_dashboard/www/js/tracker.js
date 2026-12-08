@@ -1,13 +1,15 @@
 /*
  * Figures from the Energy Tracker add-on (github.com/Suchabadpanda/ha-energy-tracker).
  *
- * The tracker estimates the heat pump's COP without a heat meter: hot water heat from the
- * cylinder's temperature rise in each reheat, space heating from a Carnot model scaled by
- * this heat pump's own measured efficiency (eta). Rather than repeat that here, the
+ * The tracker works out the heat pump's COP: from a heat meter where it has one (its
+ * heat_meter_* options; here Home Assistant integrals of the heat measured from the heat
+ * pump's own flow rate and water temperatures, since 8 Dec 2026), and before that from a
+ * model (hot water heat from the cylinder's rise in each reheat, space heating from a
+ * Carnot model scaled by the efficiency, eta, the meter measured). Rather than repeat that here, the
  * dashboard asks the tracker for its figures through Home Assistant's ingress, which
  * the browser is already signed in to when the dashboard runs as an add-on panel.
  *
- * HD.tracker.cop → { today, yesterday, month, design, hotWater, heating, eta } or null
+ * HD.tracker.cop → { today, yesterday, month, year, design, hotWater, heating, eta, metered, meteredFrom } or null
  * HD.tracker.income → today's extra income (Axle events etc.) { gbp, entries, pending, estimated, netAfter } or null
  * HD.tracker.incomeYesterday → the same for yesterday (from /api/income's entries) or null
  */
@@ -80,9 +82,12 @@ window.HD = window.HD || {};
         hotWater: tEff ? tEff.hot_water_cop : null,
         yesterday: eff && eff.yesterday ? eff.yesterday.scop : null,
         month: eff && eff.this_month ? eff.this_month.scop : null,
+        year: eff && eff.last_12_months ? eff.last_12_months.scop : null,   // measured + modelled days
         design: heating && heating.design ? heating.design.design_scop : null,
         eta: eff ? eff.eta : null,
-        measured: eff ? eff.eta_source === 'measured' : false,
+        measured: eff ? ['measured', 'metered'].includes(eff.eta_source) : false,
+        metered: !!(eff && eff.metered_from),
+        meteredFrom: eff ? eff.metered_from || null : null,
       };
       const inc = today && today.income;
       state.income = inc ? {
