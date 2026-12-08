@@ -458,7 +458,6 @@ HD.views = HD.views || {};
           <div><dt>Today</dt><dd>${f(c.today)}</dd></div>
           <div><dt>Yesterday</dt><dd>${f(c.yesterday)}</dd></div>
           <div><dt>This month</dt><dd>${f(c.month)}</dd></div>
-          ${c.year != null ? `<div><dt>12 months</dt><dd>${f(c.year)}</dd></div>` : ''}
           ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
         ${copBar(c)}
