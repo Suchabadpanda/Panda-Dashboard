@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.147
+- Washer card: support LocalThings (local Samsung) as well as SmartThings
+
 ## 0.3.146
 - Tariff: sample each 5-min step at its middle so a late rate change at midnight isn't counted as peak
 
