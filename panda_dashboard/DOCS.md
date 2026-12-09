@@ -24,6 +24,14 @@ its note while it runs, from `heatPump.flowRate` (default `sensor.heat_pump_flow
 It also shows the primary water pressure from `heatPump.pressure` (default
 `sensor.heat_pump_water_pressure`, in bar). It turns amber and adds an Attention item below
 `pressureLow` (1.0 bar) or above `pressureHigh` (2.5 bar), and red below `pressureCritical` (0.7 bar).
+The heat pump card shows the outdoor temperature under the tank from `heatPump.outdoorTemp`
+(default `sensor.heat_pump_outdoor_temperature`, the heat pump's own reading). The COP card
+shows an "expected" figure under each COP, from Home Assistant: Now from
+`heatPump.expectedCopNow` (default `sensor.heat_pump_expected_cop_now`), and Heating, Hot
+water, Today, Yesterday and This month from the `expected`, `expected_heating` and
+`expected_hot_water` attributes of `heatPump.copToday`, `copYesterday` and `copMonth`
+(defaults `sensor.heat_pump_cop_today`, `_yesterday`, `_this_month`). Each is left out when
+Home Assistant doesn't have it.
 
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through

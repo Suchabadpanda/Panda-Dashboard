@@ -172,6 +172,7 @@ HD.views = HD.views || {};
     const evP = S().num(HD.config.ev.power) || 0;
     const evState = S().state(HD.config.ev.status);
     const tank = S().num(HD.config.heatPump.tankTemp);
+    const outside = S().num(HD.config.heatPump.outdoorTemp || 'sensor.heat_pump_outdoor_temperature');
     const cap = S().num(e.capacity) || 27.12;
 
     // Landings and hallways (slim rooms) sit in the middle column, like the stairwell they
@@ -230,7 +231,7 @@ HD.views = HD.views || {};
           ${hpOn ? nodeVal(hpm.label, kw(hpP)) : nodeVal(hpP >= 0.05 ? `${kw(hpP)} standby` : '', 'Resting')}
           ${HD.heatpump.lampsHtml(hpm)}
           <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
-          <p class="sub">Tank ${temp(tank)}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
+          <p class="sub">Tank ${temp(tank)}${outside != null ? `<br>Outside ${temp(outside)}` : ''}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
           ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar)">Pressure ${hpPress.bar.toFixed(1)} bar</p>` : ''}
         </div>
         </div>
@@ -443,23 +444,43 @@ HD.views = HD.views || {};
     // Live COP from Home Assistant while the compressor runs (unavailable otherwise: left out)
     const hp = HD.config.heatPump || {};
     const now = S().num(hp.copNow || 'sensor.heat_pump_cop_now');
+    // Expected COP from Home Assistant: what a typical heat pump would manage at the same flow
+    // and outdoor temperatures (a yardstick for the measured figures). Left out if missing.
+    const ids = {
+      now: hp.expectedCopNow || 'sensor.heat_pump_expected_cop_now',
+      today: hp.copToday || 'sensor.heat_pump_cop_today',
+      yesterday: hp.copYesterday || 'sensor.heat_pump_cop_yesterday',
+      month: hp.copMonth || 'sensor.heat_pump_cop_this_month',
+    };
+    const expAttr = (id, attr) => { const v = parseFloat(S().attr(id, attr)); return Number.isFinite(v) ? v : null; };
+    const exp = {
+      now: S().num(ids.now),
+      today: expAttr(ids.today, 'expected'),
+      heating: expAttr(ids.today, 'expected_heating'),
+      hotWater: expAttr(ids.today, 'expected_hot_water'),
+      yesterday: expAttr(ids.yesterday, 'expected'),
+      month: expAttr(ids.month, 'expected'),
+    };
+    const ex = (v) => (v == null ? '' : `<small class="cop-exp">expected ${v.toFixed(1)}</small>`);
     const since = c.meteredFrom ? HD.u.fmt(new Date(`${c.meteredFrom}T00:00`), { day: 'numeric', month: 'short' }) : '';
     const title = c.metered
       ? `Heat out ÷ electricity in, from the Energy Tracker: measured with the heat meter since ${since}, modelled before it (calibrated by the meter)`
       : 'Estimated by the Energy Tracker (no heat meter): heat out ÷ electricity in';
+    const expNote = Object.values(exp).some((v) => v != null)
+      ? '. "Expected" is what a typical heat pump would manage at the same water and outdoor temperatures: a yardstick, not a measurement' : '';
     return `
-      <section class="now-block cop" title="${esc(title)}">
+      <section class="now-block cop" title="${esc(title + expNote)}">
         <h2>Heat pump COP</h2>
         <div class="cop-main">
-          <div><span>Heating</span><b>${f(c.heating)}</b></div>
-          <div><span>Hot water</span><b>${f(c.hotWater)}</b></div>
+          <div><span>Heating</span><b>${f(c.heating)}</b>${ex(exp.heating)}</div>
+          <div><span>Hot water</span><b>${f(c.hotWater)}</b>${ex(exp.hotWater)}</div>
         </div>
         ${heat}
         <dl class="cop-facts">
-          ${now != null ? `<div><dt>Now</dt><dd>${f(now)}</dd></div>` : ''}
-          <div><dt>Today</dt><dd>${f(c.today)}</dd></div>
-          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}</dd></div>
-          <div><dt>This month</dt><dd>${f(c.month)}</dd></div>
+          ${now != null ? `<div><dt>Now</dt><dd>${f(now)}${ex(exp.now)}</dd></div>` : ''}
+          <div><dt>Today</dt><dd>${f(c.today)}${ex(exp.today)}</dd></div>
+          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(exp.yesterday)}</dd></div>
+          <div><dt>This month</dt><dd>${f(c.month)}${ex(exp.month)}</dd></div>
           ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
         ${copBar(c)}

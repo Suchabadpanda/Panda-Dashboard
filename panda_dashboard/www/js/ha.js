@@ -145,6 +145,11 @@ window.HD = window.HD || {};
       ids.add(HD.config.heatPump.copNow || 'sensor.heat_pump_cop_now');
       ids.add(HD.config.heatPump.flowRate || 'sensor.heat_pump_flow_rate');
       ids.add(HD.config.heatPump.pressure || 'sensor.heat_pump_water_pressure');
+      ids.add(HD.config.heatPump.outdoorTemp || 'sensor.heat_pump_outdoor_temperature');
+      ids.add(HD.config.heatPump.expectedCopNow || 'sensor.heat_pump_expected_cop_now');
+      ids.add(HD.config.heatPump.copToday || 'sensor.heat_pump_cop_today');
+      ids.add(HD.config.heatPump.copYesterday || 'sensor.heat_pump_cop_yesterday');
+      ids.add(HD.config.heatPump.copMonth || 'sensor.heat_pump_cop_this_month');
     }
     return [...ids].filter((id) => !/^(js|css|data)\./.test(id));
   }
