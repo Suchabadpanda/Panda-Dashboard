@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.152
+- Heat pump: expected COP under each COP figure, outdoor temperature on the heat pump card
+
 ## 0.3.151
 - Heat pump card: primary water pressure, with Attention items outside the normal range
 
