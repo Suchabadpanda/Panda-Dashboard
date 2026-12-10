@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.153
+- Heat pump: water pressure warnings only with the pump off
+
 ## 0.3.152
 - Heat pump: expected COP under each COP figure, outdoor temperature on the heat pump card
 
