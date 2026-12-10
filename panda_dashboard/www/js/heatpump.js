@@ -233,6 +233,11 @@ window.HD = window.HD || {};
   // Primary water pressure (LocalThings' reading of the unit's own pressure sensor), in bar.
   // level: 'low' below pressureLow (default 1.0), 'critical' below pressureCritical (0.7),
   // 'high' above pressureHigh (2.5; the relief valve is normally 3 bar). null if no reading.
+  // The sensor is on the suction side of the unit's water pump: running, it reads about
+  // 0.6 bar under the idle pressure (0.8-1.1 against 1.4-1.6 bar, Dec 2026). So low and
+  // critical only count with the pump off, and pressureSettleMin (2) minutes after it stops;
+  // `running` says the reading is a running one. High counts either way.
+  let pumpSeenAt = 0;
   function pressure() {
     const c = HD.config.heatPump || {};
     const id = c.pressure || 'sensor.heat_pump_water_pressure';
@@ -241,8 +246,15 @@ window.HD = window.HD || {};
     const unit = String(S().attr(id, 'unit_of_measurement') || 'bar').toLowerCase();
     if (unit === 'kpa') v /= 100; else if (unit === 'psi') v /= 14.5038; else if (unit === 'mbar') v /= 1000;
     const low = c.pressureLow ?? 1.0; const crit = c.pressureCritical ?? 0.7; const high = c.pressureHigh ?? 2.5;
-    const level = v < crit ? 'critical' : v < low ? 'low' : v > high ? 'high' : 'ok';
-    return { bar: v, level, low, high };
+    const flowId = c.flowRate || 'sensor.heat_pump_flow_rate';
+    const pumpAttr = S().attr(flowId, 'pump');
+    const pumpOn = pumpAttr === true || pumpAttr === 'True' || (S().num(flowId) ?? 0) > 0;
+    const now = Date.now();
+    if (pumpOn) pumpSeenAt = now;
+    const running = pumpOn || now - pumpSeenAt < (c.pressureSettleMin ?? 2) * 60e3;
+    let level = v > high ? 'high' : v < crit ? 'critical' : v < low ? 'low' : 'ok';
+    if (running && level !== 'high') level = 'ok';
+    return { bar: v, level, low, high, running };
   }
 
   function pressureAlerts() {
@@ -250,7 +262,7 @@ window.HD = window.HD || {};
     if (!p || p.level === 'ok') return [];
     const b = `${p.bar.toFixed(1)} bar`;
     if (p.level === 'high') return [['gauge', `Heat pump water pressure high: ${b}`, 'warning']];
-    return [['gauge', `Heat pump water pressure low: ${b} (top up to about ${p.low.toFixed(1)}–1.5 bar)`, p.level === 'critical' ? 'critical' : 'warning']];
+    return [['gauge', `Heat pump water pressure low: ${b} with the pump off (top up to about 1.5 bar)`, p.level === 'critical' ? 'critical' : 'warning']];
   }
 
   HD.heatpump = { mode, lampsHtml, kw: kwNow, pressure, pressureAlerts };

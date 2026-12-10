@@ -177,6 +177,7 @@ HD.config = {
     climate: 'climate.heat_pump_indoor1',
     // Primary water pressure on the Home heat pump card, with Attention items outside the range (bar)
     // pressure: 'sensor.heat_pump_water_pressure', pressureLow: 1.0, pressureCritical: 0.7, pressureHigh: 2.5,
+    // pressureSettleMin: 2,  // low/critical only with the water pump off this long (it reads ~0.6 bar lower running)
     // Gas comparison on Home's COP card (replaces the Design figure): gas unit rate in £/kWh inc. VAT
     // and the boiler efficiency you'd compare against. Breakeven COP = electricity rate × efficiency ÷ gas rate.
     gas: { rate: 0.0653, efficiency: 0.9 },

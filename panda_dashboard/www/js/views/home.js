@@ -232,7 +232,7 @@ HD.views = HD.views || {};
           ${HD.heatpump.lampsHtml(hpm)}
           <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
           <p class="sub">Tank ${temp(tank)}${outside != null ? `<br>Outside ${temp(outside)}` : ''}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
-          ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar)">Pressure ${hpPress.bar.toFixed(1)} bar</p>` : ''}
+          ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar when idle${hpPress.running ? '; it reads lower while the water pump runs' : ''})">Pressure ${hpPress.bar.toFixed(1)} bar${hpPress.running ? ' · pump on' : ''}</p>` : ''}
         </div>
         </div>
         <div class="link">
