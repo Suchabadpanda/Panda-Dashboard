@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.154
+- Heat pump: remove the live "Now" COP from the COP card
+
 ## 0.3.153
 - Heat pump: water pressure warnings only with the pump off
 
