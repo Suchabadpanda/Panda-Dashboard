@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.155
+- Heat pump COP card: show "up to" range from HA (high, high_heating, high_hot_water, range_offset attributes) when present
+
 ## 0.3.154
 - Heat pump: remove the live "Now" COP from the COP card
 
