@@ -140,13 +140,11 @@ window.HD = window.HD || {};
     if (HD.dishwasher && HD.dishwasher.extraIds) HD.dishwasher.extraIds().forEach((id) => ids.add(id));
     if (HD.trv) HD.trv.extraIds().forEach((id) => ids.add(id));
     if (HD.week) HD.week.extraIds().forEach((id) => ids.add(id));
-    // Live COP for Home's COP card (shown only if Home Assistant has it)
+    // Heat pump extras for Home's heat pump and COP cards (shown only if Home Assistant has them)
     if (HD.config.heatPump) {
-      ids.add(HD.config.heatPump.copNow || 'sensor.heat_pump_cop_now');
       ids.add(HD.config.heatPump.flowRate || 'sensor.heat_pump_flow_rate');
       ids.add(HD.config.heatPump.pressure || 'sensor.heat_pump_water_pressure');
       ids.add(HD.config.heatPump.outdoorTemp || 'sensor.heat_pump_outdoor_temperature');
-      ids.add(HD.config.heatPump.expectedCopNow || 'sensor.heat_pump_expected_cop_now');
       ids.add(HD.config.heatPump.copToday || 'sensor.heat_pump_cop_today');
       ids.add(HD.config.heatPump.copYesterday || 'sensor.heat_pump_cop_yesterday');
       ids.add(HD.config.heatPump.copMonth || 'sensor.heat_pump_cop_this_month');

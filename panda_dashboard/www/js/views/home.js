@@ -441,20 +441,17 @@ HD.views = HD.views || {};
     const f = (v) => (v == null ? '–' : v.toFixed(2));
     const heat = c.todayHeat != null && c.todayKwh != null
       ? `<p class="cop-heat">${esc(String(c.todayHeat))} kWh of heat from ${esc(String(c.todayKwh))} kWh of electricity</p>` : '';
-    // Live COP from Home Assistant while the compressor runs (unavailable otherwise: left out)
+    // No live "Now" COP (removed Dec 2026): it jumps about all day and distracts.
     const hp = HD.config.heatPump || {};
-    const now = S().num(hp.copNow || 'sensor.heat_pump_cop_now');
     // Expected COP from Home Assistant: what a typical heat pump would manage at the same flow
     // and outdoor temperatures (a yardstick for the measured figures). Left out if missing.
     const ids = {
-      now: hp.expectedCopNow || 'sensor.heat_pump_expected_cop_now',
       today: hp.copToday || 'sensor.heat_pump_cop_today',
       yesterday: hp.copYesterday || 'sensor.heat_pump_cop_yesterday',
       month: hp.copMonth || 'sensor.heat_pump_cop_this_month',
     };
     const expAttr = (id, attr) => { const v = parseFloat(S().attr(id, attr)); return Number.isFinite(v) ? v : null; };
     const exp = {
-      now: S().num(ids.now),
       today: expAttr(ids.today, 'expected'),
       heating: expAttr(ids.today, 'expected_heating'),
       hotWater: expAttr(ids.today, 'expected_hot_water'),
@@ -477,7 +474,6 @@ HD.views = HD.views || {};
         </div>
         ${heat}
         <dl class="cop-facts">
-          ${now != null ? `<div><dt>Now</dt><dd>${f(now)}${ex(exp.now)}</dd></div>` : ''}
           <div><dt>Today</dt><dd>${f(c.today)}${ex(exp.today)}</dd></div>
           <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(exp.yesterday)}</dd></div>
           <div><dt>This month</dt><dd>${f(c.month)}${ex(exp.month)}</dd></div>
