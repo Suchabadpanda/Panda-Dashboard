@@ -458,25 +458,40 @@ HD.views = HD.views || {};
       yesterday: expAttr(ids.yesterday, 'expected'),
       month: expAttr(ids.month, 'expected'),
     };
-    const ex = (v) => (v == null ? '' : `<small class="cop-exp">expected ${v.toFixed(1)}</small>`);
+    // Measurement range (Dec 2026): the same COP if the return sensor reads low by the offset in
+    // the "range_offset" attribute (Samsung's own sensor pairs disagree by ~0.4 °C, and the flow
+    // and return are only 1-3 °C apart). Shown as "up to x.x" until clamp-on probes measure the real
+    // offset. Left out when Home Assistant doesn't provide it.
+    const high = {
+      today: expAttr(ids.today, 'high'),
+      heating: expAttr(ids.today, 'high_heating'),
+      hotWater: expAttr(ids.today, 'high_hot_water'),
+      yesterday: expAttr(ids.yesterday, 'high'),
+      month: expAttr(ids.month, 'high'),
+    };
+    const off = expAttr(ids.today, 'range_offset');
+    const ex = (v, h) => (h == null ? '' : `<small class="cop-exp">up to ${h.toFixed(1)}</small>`)
+      + (v == null ? '' : `<small class="cop-exp">expected ${v.toFixed(1)}</small>`);
     const since = c.meteredFrom ? HD.u.fmt(new Date(`${c.meteredFrom}T00:00`), { day: 'numeric', month: 'short' }) : '';
     const title = c.metered
       ? `Heat out ÷ electricity in, from the Energy Tracker: measured with the heat meter since ${since}, modelled before it (calibrated by the meter)`
       : 'Estimated by the Energy Tracker (no heat meter): heat out ÷ electricity in';
     const expNote = Object.values(exp).some((v) => v != null)
       ? '. "Expected" is what a typical heat pump would manage at the same water and outdoor temperatures: a yardstick, not a measurement' : '';
+    const highNote = Object.values(high).some((v) => v != null)
+      ? `. "Up to" is the same COP if the return temperature reads ${off != null ? off.toFixed(1) : '0.4'} °C low, the size of the disagreement between Samsung's own sensors: the true figure is probably between the two until it's measured independently` : '';
     return `
-      <section class="now-block cop" title="${esc(title + expNote)}">
+      <section class="now-block cop" title="${esc(title + expNote + highNote)}">
         <h2>Heat pump COP</h2>
         <div class="cop-main">
-          <div><span>Heating</span><b>${f(c.heating)}</b>${ex(exp.heating)}</div>
-          <div><span>Hot water</span><b>${f(c.hotWater)}</b>${ex(exp.hotWater)}</div>
+          <div><span>Heating</span><b>${f(c.heating)}</b>${ex(exp.heating, high.heating)}</div>
+          <div><span>Hot water</span><b>${f(c.hotWater)}</b>${ex(exp.hotWater, high.hotWater)}</div>
         </div>
         ${heat}
         <dl class="cop-facts">
-          <div><dt>Today</dt><dd>${f(c.today)}${ex(exp.today)}</dd></div>
-          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(exp.yesterday)}</dd></div>
-          <div><dt>This month</dt><dd>${f(c.month)}${ex(exp.month)}</dd></div>
+          <div><dt>Today</dt><dd>${f(c.today)}${ex(exp.today, high.today)}</dd></div>
+          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(exp.yesterday, high.yesterday)}</dd></div>
+          <div><dt>This month</dt><dd>${f(c.month)}${ex(exp.month, high.month)}</dd></div>
           ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
         ${copBar(c)}
