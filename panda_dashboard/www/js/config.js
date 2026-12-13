@@ -202,6 +202,11 @@ HD.config = {
                                        // Home Assistant only partly recorded: the rest moves out of
                                        // "before records" into that year (Car → Charging totals)
     tyreTarget: 42,              // recommended tyre pressure, psi (low warning 3 psi under)
+    // Car → Versus petrol: what the odometer's miles would have cost in fuel in a petrol car,
+    // against the lifetime charging cost. mpg is UK mpg (real-world, not the official figure);
+    // petrolPence is the average price per litre over the period. since: when the EV arrived;
+    // startMiles: the odometer then (0 for a new car). Remove the block to hide the panel.
+    compare: { name: 'Petrol car', mpg: 40, petrolPence: 145, since: '2025-01-01', startMiles: 0 },
     colour: '#5f7fa8',           // paint colour for the car drawing on the Car page (any CSS colour)
     // Show Tesla's own pictures of the car (rendered live by Tesla's configurator from its option
     // codes, swipe between views) instead of the drawing. Falls back to the drawing if Tesla

@@ -485,3 +485,7 @@ Under the car buttons, **Cabin temperature** has − / + to set the car's climat
 Enable Tesla Fleet's disabled sensors *Scheduled charging pending*, *Preconditioning enabled*, *Preconditioning* and *Battery heater*. The car card then shows a "Charges at 00:15" chip, plus chips while it preconditions or warms its battery. Tonight's plan uses the car's own start time and shows its departure and preconditioning.
 
 The start and departure times are read from the Tesla Fleet diagnostics, so they need an admin login. The car card warns when the car has no schedule, because it would then start charging, at the peak rate, as soon as it's plugged in. It also warns when the schedule starts outside the cheap hours. `ev.schedule: false` hides all of this.
+
+## Car: versus petrol
+
+`ev.compare = { name, mpg, petrolPence, since, startMiles }` adds a **Versus petrol** panel under Charging totals. It works out what the car's miles (odometer − `startMiles`) would have cost in fuel at `mpg` (UK mpg; use the real-world figure, not the official one) and `petrolPence` a litre (the average over the period). It sets that against the lifetime charging cost, and shows the saving, the pence a mile of each, and about how much a year that saving comes to since `since` (`'YYYY-MM-DD'`, when the EV arrived; shown after 30 days). Fuel only: tax, servicing and insurance aren't counted. Public charging isn't counted either, because the Wall Connector can't see it. Leave `ev.compare` out to hide the panel.

@@ -455,6 +455,54 @@ HD.views = HD.views || {};
     </div>`;
   }
 
+  // ── Versus petrol: what the same miles would have cost in a petrol car ──
+  // config.ev.compare = { name, mpg (UK), petrolPence (per litre), since: 'YYYY-MM-DD',
+  // startMiles }. Miles come from the odometer, the EV cost is the lifetime charging cost
+  // above (home charging only: public charging isn't seen by the Wall Connector).
+  const LITRES_PER_GALLON = 4.54609;
+  function vsPetrol({ miles, evCost, mpg, petrolPence, days }) {
+    const m = Number.isFinite(miles) ? Math.max(0, miles) : null;
+    const litres = m != null && mpg > 0 ? (m / mpg) * LITRES_PER_GALLON : null;
+    const petrolCost = litres != null && petrolPence > 0 ? (litres * petrolPence) / 100 : null;
+    const ev = Number.isFinite(evCost) ? evCost : null;
+    const saved = petrolCost != null && ev != null ? petrolCost - ev : null;
+    const ppm = (cost) => (cost != null && m > 0 ? (cost * 100) / m : null);
+    const perYear = saved != null && days >= 30 ? (saved * 365.25) / days : null;
+    return { miles: m, litres, petrolCost, evCost: ev, saved, petrolPpm: ppm(petrolCost), evPpm: ppm(ev), perYear };
+  }
+
+  function petrolHtml() {
+    const cf = C().ev && C().ev.compare; if (!cf) return '';
+    const odo = toMiles(num('odometer'), unit('odometer'));
+    const miles = odo != null ? odo - (Number(cf.startMiles) || 0) : null;
+    const since = cf.since ? Date.parse(`${cf.since}T00:00:00`) : NaN;
+    const days = Number.isFinite(since) && since < nowTs() ? (nowTs() - since) / 864e5 : null;
+    const r = vsPetrol({ miles, evCost: totals ? totals.lifetimeCost : null, mpg: Number(cf.mpg), petrolPence: Number(cf.petrolPence), days });
+    const name = esc(cf.name || 'Petrol car');
+    const money = (v) => (v != null ? `≈ ${gbp(v, 0)}` : '–');
+    const ppmText = (v) => (v != null ? `${v.toFixed(1)}p a mile` : '');
+    const w = (v) => (r.petrolCost > 0 && v != null ? Math.max(1, Math.min(100, (v / r.petrolCost) * 100)) : 0);
+    const bar = (cls, label, cost, p) => `<div class="vs-row ${cls}"><span class="vs-name">${label}</span>
+        <span class="vs-track"><span class="vs-fill" style="width:${w(cost).toFixed(1)}%"></span></span>
+        <span class="vs-val">${cost != null ? gbp(cost, 0) : '–'}<small>${ppmText(p)}</small></span></div>`;
+    const notes = [`${cf.mpg} mpg`, `${+Number(cf.petrolPence).toFixed(1)}p a litre`];
+    if (r.litres != null) notes.push(`about ${Math.round(r.litres).toLocaleString()} litres`);
+    return `<div class="vs">
+      <dl class="kv plan-kv totals-kv vs-kv">
+        <div><dt>Miles driven</dt><dd>${r.miles != null ? `${Math.round(r.miles).toLocaleString()} mi` : '–'}</dd></div>
+        <div><dt>${name} would cost</dt><dd>${money(r.petrolCost)}</dd></div>
+        <div><dt>Car charging cost</dt><dd>${totals ? money(r.evCost) : 'Loading…'}</dd></div>
+        <div class="vs-saved"><dt>Saved</dt><dd>${money(r.saved)}</dd></div>
+      </dl>
+      <div class="vs-bars">
+        ${bar('petrol', name, r.petrolCost, r.petrolPpm)}
+        ${bar('ev', esc(C().ev.name || 'EV'), r.evCost, r.evPpm)}
+        <p class="sub">${r.perYear != null ? `About <b>${gbp(r.perYear, 0)} a year</b> at your mileage. ` : ''}Fuel only, ${notes.join(', ')}.</p>
+      </div>
+    </div>`;
+  }
+  const petrolSub = () => { const cf = C().ev && C().ev.compare; if (!cf) return ''; const s = cf.since ? Date.parse(`${cf.since}T00:00:00`) : NaN; return `${esc(cf.name || 'A petrol car')} over the same miles${Number.isFinite(s) ? `, since ${HD.u.fmt(s, { month: 'long', year: 'numeric' })}` : ''}`; };
+
   // ── Car state from two sources ──
   // config.ev.car.sources is a list of { name, ...logical key → entity }; the first
   // source whose entity exists and is available wins, key by key. With the local
@@ -989,7 +1037,7 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { pick, soc: () => num('soc'), extraIds: () => [...updateCands(), ...schedIds().filter((id) => S().get(id))] };
+  HD.car = { vsPetrol, pick, soc: () => num('soc'), extraIds: () => [...updateCands(), ...schedIds().filter((id) => S().get(id))] };
 
   function drawHistory() {
     const d = HD.data.daily; const box = document.getElementById('chart-ev');
@@ -1019,6 +1067,7 @@ HD.views = HD.views || {};
           <div id="car-plan" class="charge-block"></div><div id="car-solar"></div><div id="car-history" class="charge-block"></div></section>
         <section class="panel wide"><header><h2>Charging, last 30 days</h2><p id="ev-summary"></p></header><div id="chart-ev" class="chart-box"></div></section>
         <section class="panel wide"><header><h2>Charging totals</h2><p>Lifetime and by year, from the Wall Connector</p></header><div id="car-totals"></div></section>
+        ${C().ev && C().ev.compare ? `<section class="panel wide"><header><h2>Versus petrol</h2><p>${petrolSub()}</p></header><div id="car-petrol"></div></section>` : ''}
       </div>`;
       this.update(); this.redraw();
     },
@@ -1031,6 +1080,7 @@ HD.views = HD.views || {};
       HD.u.setHTML(document.getElementById('car-solar'), solarHintHtml());
       HD.u.setHTML(document.getElementById('car-history'), historyHtml());
       HD.u.setHTML(document.getElementById('car-totals'), totalsHtml());
+      const vp = document.getElementById('car-petrol'); if (vp) HD.u.setHTML(vp, petrolHtml());
     },
     redraw() {
       drawHistory();
