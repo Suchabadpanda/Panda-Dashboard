@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.158
+- Car page: Versus petrol panel (fuel cost of the same miles in a petrol car vs charging cost)
+
 ## 0.3.157
 - COP card: remove the "up to" range figure
 
