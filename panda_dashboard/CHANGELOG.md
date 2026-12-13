@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.159
+- Car page: count solar charging as free (hourly grid/battery/solar split), From solar column, Solar session tag
+
 ## 0.3.158
 - Car page: Versus petrol panel (fuel cost of the same miles in a petrol car vs charging cost)
 
