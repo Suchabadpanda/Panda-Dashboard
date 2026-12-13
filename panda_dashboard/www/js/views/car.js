@@ -301,18 +301,23 @@ HD.views = HD.views || {};
     const month0 = new Date(ts); month0.setDate(1); month0.setHours(0, 0, 0, 0);
     try {
       const odo = pick('odometer');
+      const { import: impId, discharge: disId } = C().energy.totals || {};
       const [h, o] = await Promise.all([
-        HD.ha.stats([id], start, ts, 'hour', ['change']),
+        HD.ha.stats([id, impId, disId].filter(Boolean), start, ts, 'hour', ['change']),
         odo ? HD.ha.stats([odo.id], month0.getTime() - 864e5, ts, 'day', ['state', 'max']).catch(() => ({})) : Promise.resolve({}),
       ]);
       const rows = (h[id] || []).filter((r) => (r.change || 0) > 0.05);
       // Group hours into sessions: a gap of more than 2 h starts a new one
+      const imp = impId && h[impId] ? hourMap(h[impId]) : null; const dis = disId && h[disId] ? hourMap(h[disId]) : null;
       const sessions = [];
       rows.forEach((r) => {
         const last = sessions[sessions.length - 1];
+        const sp = imp ? splitHour(r.change, imp.get(r.start), dis ? dis.get(r.start) : 0) : { solar: 0, battery: 0, grid: r.change };
         const rate = HD.tariff.importRate(r.start + 1);
-        if (last && r.start - last.end <= 2 * 3600e3) { last.end = r.start + 3600e3; last.kwh += r.change; last.cost += r.change * rate; if (rate > last.maxRate) last.maxRate = rate; }
-        else sessions.push({ start: r.start, end: r.start + 3600e3, kwh: r.change, cost: r.change * rate, maxRate: rate });
+        const cost = sp.grid * rate + sp.battery * HD.tariff.tariffAt(r.start).offPeak;
+        const gridRate = sp.grid > 0.05 ? rate : 0;   // only grid hours decide "Some peak"
+        if (last && r.start - last.end <= 2 * 3600e3) { last.end = r.start + 3600e3; last.kwh += r.change; last.cost += cost; last.solar += sp.solar; if (gridRate > last.maxRate) last.maxRate = gridRate; }
+        else sessions.push({ start: r.start, end: r.start + 3600e3, kwh: r.change, cost, solar: sp.solar, maxRate: gridRate });
       });
       const month = sessions.filter((x) => x.start >= month0.getTime());
       const oRows = (odo && o[odo.id]) || [];
@@ -334,7 +339,8 @@ HD.views = HD.views || {};
     const ppm = m.miles ? (m.cost * 100) / m.miles : null;
     const list = history.sessions.length ? `<ul class="sessions">${history.sessions.map((x) => `<li>
         <span>${HD.u.fmt(x.start, { weekday: 'short', day: 'numeric', month: 'short' })}<small>${clock(x.start)}–${clock(x.end)}</small></span>
-        <span class="tag ${x.maxRate > t.offPeak + 0.001 ? 'peak' : 'cheap'}">${x.maxRate > t.offPeak + 0.001 ? 'Some peak' : 'Cheap'}</span>
+        ${x.solar >= 0.5 && x.solar >= x.kwh * 0.5 ? `<span class="tag solar" title="${kwh(x.solar, 1)} from your own solar">Solar</span>`
+          : `<span class="tag ${x.maxRate > t.offPeak + 0.001 ? 'peak' : 'cheap'}"${x.solar >= 0.5 ? ` title="${kwh(x.solar, 1)} from your own solar"` : ''}>${x.maxRate > t.offPeak + 0.001 ? 'Some peak' : 'Cheap'}</span>`}
         <b>${kwh(x.kwh, 1)}</b><b>${gbp(x.cost)}</b></li>`).join('')}</ul>` : '<p class="sub">No charging in the last 5 weeks.</p>';
     return `<h3 class="sub-head">Recent charging</h3>
       <dl class="kv plan-kv month-kv">
@@ -357,16 +363,30 @@ HD.views = HD.views || {};
   // config.ev.chargedIn ({ 'YYYY-MM': kWh }, e.g. a month's total from the Tesla app) moves
   // the unrecorded part of that month out of "before records" into its own year: the month's
   // total minus what Home Assistant recorded in it, priced at the cheap rate of those days.
+  // Where an hour's car charging came from, from the house's hourly totals. Grid import and
+  // battery discharge are counted against the car first, so the solar share is a lower bound:
+  // whatever the car took beyond them can only have been the house's own solar. With no house
+  // data for that hour (imp == null) it's all grid, as before.
+  function splitHour(car, imp, dis) {
+    const c = Math.max(0, car || 0);
+    if (imp == null) return { solar: 0, battery: 0, grid: c };
+    const grid = Math.min(c, Math.max(0, imp));
+    const battery = Math.min(c - grid, Math.max(0, dis || 0));
+    return { solar: c - grid - battery, battery, grid };
+  }
+  const hourMap = (rows) => { const m = new Map(); (rows || []).forEach((r) => m.set(r.start, Math.max(0, r.change || 0))); return m; };
+
   let totals = null; let totalsAt = 0;
   async function loadTotals() {
     if (totals && Date.now() - totalsAt < 3 * 3600e3) return;
     const ev = C().ev; const id = ev.lifetime || C().energy.totals.ev;
     if (!id) return;
+    const { import: impId, discharge: disId } = C().energy.totals || {};
     totalsAt = Date.now();
     const ts = nowTs();
     try {
       const [res, periods] = await Promise.all([
-        HD.ha.stats([id], Date.UTC(2015, 0, 1), ts, 'hour', ['change', 'state'], Infinity),   // lifetime: every hour Home Assistant has
+        HD.ha.stats([id, impId, disId].filter(Boolean), Date.UTC(2015, 0, 1), ts, 'hour', ['change', 'state'], Infinity),   // lifetime: every hour Home Assistant has
         HD.tracker && HD.tracker.tariffs ? HD.tracker.tariffs().catch(() => null) : null,
       ]);
       const tr = periods ? HD.tracker.rates(periods) : null;
@@ -374,15 +394,21 @@ HD.views = HD.views || {};
       const rateAt = (when) => { const r = tr && tr.rate(when); if (r != null) { fromTracker++; return r; } fromDash++; return HD.tariff.importRate(when); };
       const cheapAt = (when) => { const c = tr && tr.isCheap(when); return c != null ? c : HD.tariff.isOffPeak(when); };
       const rows = res[id] || [];
+      const cheapRateAt = (when) => (tr && tr.cheapest(when) != null ? tr.cheapest(when) : HD.tariff.tariffAt(when).offPeak);
       const years = new Map(); const months = new Map();
-      const add = (when, kwh, rate) => {
+      const imp = impId && res[impId] ? hourMap(res[impId]) : null; const dis = disId && res[disId] ? hourMap(res[disId]) : null;
+      // Solar the car used is free; what it would have earned exported is kept alongside
+      const add = (when, kwh, rate, src) => {
         const d = new Date(when); const y = d.getFullYear();
-        const o = years.get(y) || { year: y, kwh: 0, cost: 0, cheapKwh: 0, added: 0 };
-        o.kwh += kwh; o.cost += kwh * rate; if (cheapAt(when)) o.cheapKwh += kwh;
+        const o = years.get(y) || { year: y, kwh: 0, cost: 0, cheapKwh: 0, added: 0, solarKwh: 0, solarLost: 0 };
+        const sp = src || { solar: 0, battery: 0, grid: kwh };
+        o.kwh += kwh; o.cost += sp.grid * rate + sp.battery * cheapRateAt(when);
+        if (cheapAt(when)) o.cheapKwh += sp.grid + sp.battery;
+        if (sp.solar > 0) { o.solarKwh += sp.solar; o.solarLost += sp.solar * HD.tariff.tariffAt(when).export; }
         years.set(y, o);
         const mk = `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`; months.set(mk, (months.get(mk) || 0) + kwh);
       };
-      rows.forEach((r) => { const v = Math.max(0, r.change || 0); if (v > 0) add(r.start, v, rateAt(r.start)); });
+      rows.forEach((r) => { const v = Math.max(0, r.change || 0); if (v > 0) add(r.start, v, rateAt(r.start), imp ? splitHour(v, imp.get(r.start), dis ? dis.get(r.start) : 0) : null); });
       const first = rows[0]; const last = rows[rows.length - 1];
       const live = HD.u.stateKwh(id);
       // Since the last finished hour (the live counter is ahead of the statistics)
@@ -393,7 +419,6 @@ HD.views = HD.views || {};
       let before = first && first.state != null ? Math.max(0, first.state - Math.max(0, first.change || 0))
         : live != null ? Math.max(0, live - recorded) : 0;
       const recStart = first ? first.start : ts;
-      const cheapRateAt = (when) => (tr && tr.cheapest(when) != null ? tr.cheapest(when) : HD.tariff.tariffAt(when).offPeak);
       let beforeCost = 0; let beforeHow = 'last';
       const since = ev.chargerSince ? Date.parse(`${ev.chargerSince}T00:00:00`) : NaN;
       // Months whose totals are known (ev.chargedIn): their unrecorded part leaves "before"
@@ -411,7 +436,7 @@ HD.views = HD.views || {};
         const days = Math.max(1, Math.round((to - from) / 864e5));
         let cost = 0;
         for (let d = 0; d < days; d++) cost += (take / days) * cheapRateAt(Math.min(to - 1, from + d * 864e5 + 12 * 3600e3));
-        const o = years.get(y) || { year: y, kwh: 0, cost: 0, cheapKwh: 0, added: 0 };
+        const o = years.get(y) || { year: y, kwh: 0, cost: 0, cheapKwh: 0, added: 0, solarKwh: 0, solarLost: 0 };
         o.kwh += take; o.cost += cost; o.cheapKwh += take; o.added += take; years.set(y, o);
         before -= take; addedKwh += take; beforeEnd = Math.min(beforeEnd, from);
       });
@@ -430,6 +455,9 @@ HD.views = HD.views || {};
         lifetime: live != null ? live : recorded + before,
       };
       totals.lifetimeCost = totals.years.reduce((a, y) => a + y.cost, 0) + totals.beforeCost;
+      totals.solarKwh = totals.years.reduce((a, y) => a + y.solarKwh, 0);
+      totals.solarLost = totals.years.reduce((a, y) => a + y.solarLost, 0);
+      totals.split = !!imp;
     } catch (e) { console.warn('Charging totals unavailable', e); totalsAt = 0; }
   }
 
@@ -441,8 +469,8 @@ HD.views = HD.views || {};
     const ppk = (o) => (o.kwh > 0 ? `${((o.cost / o.kwh) * 100).toFixed(1)}p` : '–');
     const since = t.since ? HD.u.fmt(t.since, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
     const rows = t.years.map((y) => `<tr${y.added ? ' title="Includes charging from before Home Assistant recorded it (ev.chargedIn)"' : ''}><td>${y.year}${y.year === thisYear ? ' <small>so far</small>' : ''}</td><td>${kwh(y.kwh, 0)}</td>
-      <td>${y.added ? '≈ ' : ''}${gbp(y.cost)}</td><td>${ppk(y)}</td><td>${y.kwh > 0 ? `${Math.round((y.cheapKwh / y.kwh) * 100)}%` : '–'}</td></tr>`).join('');
-    const beforeRow = t.before > 1 ? `<tr class="est"><td>Before ${since || 'records'}</td><td>${kwh(t.before, 0)}</td><td>≈ ${gbp(t.beforeCost)}</td><td>${ppk({ kwh: t.before, cost: t.beforeCost })}</td><td>–</td></tr>` : '';
+      <td>${y.added ? '≈ ' : ''}${gbp(y.cost)}</td><td>${ppk(y)}</td>${t.split ? `<td>${y.solarKwh >= 0.5 ? kwh(y.solarKwh, 0) : '–'}</td>` : ''}<td>${y.kwh - (y.solarKwh || 0) > 0.5 ? `${Math.round((y.cheapKwh / (y.kwh - (y.solarKwh || 0))) * 100)}%` : '–'}</td></tr>`).join('');
+    const beforeRow = t.before > 1 ? `<tr class="est"><td>Before ${since || 'records'}</td><td>${kwh(t.before, 0)}</td><td>≈ ${gbp(t.beforeCost)}</td><td>${ppk({ kwh: t.before, cost: t.beforeCost })}</td>${t.split ? '<td>–</td>' : ''}<td>–</td></tr>` : '';
     return `<div class="totals">
       <dl class="kv plan-kv totals-kv">
         <div><dt>Lifetime</dt><dd>${kwh(t.lifetime, 0)}</dd></div>
@@ -450,8 +478,8 @@ HD.views = HD.views || {};
         <div><dt>${thisYear} so far</dt><dd>${kwh(cur.kwh, 0)}</dd></div>
         <div><dt>${thisYear} cost</dt><dd>${cur.added ? '≈ ' : ''}${gbp(cur.cost, 0)}</dd></div>
       </dl>
-      <div class="table-scroll"><table class="years-table"><thead><tr><th>Year</th><th>Charged</th><th>Cost</th><th>Per kWh</th><th>Cheap rate</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="5">No charging recorded yet.</td></tr>'}${beforeRow}</tbody></table></div>
+      <div class="table-scroll"><table class="years-table"><thead><tr><th>Year</th><th>Charged</th><th>Cost</th><th>Per kWh</th>${t.split ? '<th title="The car\'s own solar, counted as free">From solar</th>' : ''}<th>Cheap rate</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="${t.split ? 6 : 5}">No charging recorded yet.</td></tr>'}${beforeRow}</tbody></table></div>
     </div>`;
   }
 
@@ -497,7 +525,7 @@ HD.views = HD.views || {};
       <div class="vs-bars">
         ${bar('petrol', name, r.petrolCost, r.petrolPpm)}
         ${bar('ev', esc(C().ev.name || 'EV'), r.evCost, r.evPpm)}
-        <p class="sub">${r.perYear != null ? `About <b>${gbp(r.perYear, 0)} a year</b> at your mileage. ` : ''}Fuel only, ${notes.join(', ')}.</p>
+        <p class="sub">${r.perYear != null ? `About <b>${gbp(r.perYear, 0)} a year</b> at your mileage. ` : ''}Fuel only, ${notes.join(', ')}.${totals && totals.solarKwh >= 0.5 ? ` Includes ${kwh(totals.solarKwh, 0)} of your own solar, counted as free (${gbp(totals.solarLost, 0)} if you'd exported it instead).` : ''}</p>
       </div>
     </div>`;
   }
@@ -1037,7 +1065,7 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { vsPetrol, pick, soc: () => num('soc'), extraIds: () => [...updateCands(), ...schedIds().filter((id) => S().get(id))] };
+  HD.car = { vsPetrol, splitHour, pick, soc: () => num('soc'), extraIds: () => [...updateCands(), ...schedIds().filter((id) => S().get(id))] };
 
   function drawHistory() {
     const d = HD.data.daily; const box = document.getElementById('chart-ev');
