@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.157
+- COP card: remove the "up to" range figure
+
 ## 0.3.156
 - Heat pump card: tank rise since the reheat started, not the last 30 min
 
