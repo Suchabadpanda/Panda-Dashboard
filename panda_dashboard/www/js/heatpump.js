@@ -141,6 +141,49 @@ window.HD = window.HD || {};
     return recent[recent.length - 1][1] - Math.min(...recent.map(([, v]) => v));
   }
 
+  // Where the current reheat started: { at (ms), temp (°C) }, or null until it's known.
+  // Tank reheats only happen overnight, so "up 34° since 01:31" says more than the last
+  // 30 minutes (13 Dec 2026: the card said "up 10.5° in 30 min" an hour into a 15 → 49°
+  // legionella run). The start is when the water heater last turned on; an off of under
+  // 10 min just before it is a controller blip (Passiv sends on, off, on within seconds),
+  // so the start goes back to the on before that. Looked up from history once per reheat.
+  const BLIP = 10 * 60e3;
+  let reheat = null;          // { key, at, temp } for the water heater's last_changed `key`
+  let reheatAsked = null;
+  function reheatStart(whOnAt) {
+    if (whOnAt == null || S().mode === 'demo') return null;
+    if (reheat && reheat.key === whOnAt) return reheat.temp == null ? null : reheat;
+    if (reheatAsked === whOnAt) return null;
+    reheatAsked = whOnAt;
+    const c = HD.config.heatPump;
+    (async () => {
+      try {
+        const from = new Date(whOnAt - 3 * 3600e3).toISOString();
+        const end = new Date(whOnAt + 60e3).toISOString();
+        const r = await HD.ha.callWS({ type: 'history/history_during_period', start_time: from, end_time: end, entity_ids: [c.waterHeater, c.tankTemp], minimal_response: true, no_attributes: true, significant_changes_only: false });
+        const rows = (e) => (r[e] || []).map((x) => [((x.lu || x.lc) * 1000) || Date.parse(x.last_changed), String(x.s ?? x.state).toLowerCase()]);
+        // Walk back over short offs to the real start
+        const wh = rows(c.waterHeater).filter(([t]) => t <= whOnAt + 1e3);
+        let at = whOnAt;
+        for (let i = wh.length - 1; i >= 0; i--) {
+          const [t, s] = wh[i];
+          if (t > at) continue;
+          if (OFF.has(s) || UNKNOWN.has(s)) {
+            if (at - t >= BLIP) break;          // a real off: the reheat began after it
+            continue;
+          }
+          at = t;                                // an earlier on, within a blip of the next
+        }
+        const tk = rows(c.tankTemp).map(([t, s]) => [t, parseFloat(s)]).filter(([, v]) => !isNaN(v));
+        const before = tk.filter(([t]) => t <= at);
+        const temp = before.length ? before[before.length - 1][1] : null;
+        reheat = { key: whOnAt, at, temp };
+        HD.u.invalidate();
+      } catch (e) { console.warn('Heat pump reheat start unavailable', e); reheatAsked = null; }
+    })();
+    return null;
+  }
+
   function mode() {
     const c = HD.config.heatPump || {};
     const now = HD.u.now();
@@ -192,6 +235,10 @@ window.HD = window.HD || {};
     const tankAt = c.tankTemp && S().get(c.tankTemp) ? Date.parse(S().get(c.tankTemp).last_updated) : null;
     const delayed = likely && tankAt != null && S().mode !== 'demo' && now - tankAt > 20 * 60e3;
     const legionella = c.legionella && S().state(c.legionella) === 'on';
+    // Rise since this reheat began (only while the water heater itself says it's on)
+    const whOn = wh != null && !OFF.has(wh) && S().get(c.waterHeater);
+    const start = whOn && c.tankTemp ? reheatStart(Date.parse(S().get(c.waterHeater).last_changed)) : null;
+    const tankNow = c.tankTemp ? S().num(c.tankTemp) : null;
 
     // What it's doing now
     let key; let label; let note = '';
@@ -205,6 +252,7 @@ window.HD = window.HD || {};
       key = 'water'; label = legionella ? 'Hot water · legionella' : 'Hot water';
       note = climb && (wh == null || OFF.has(wh)) ? `Flow ${Math.round(flow)}° and climbing past ${REHEAT_FLOW}°, so it's reheating the tank`
         : likely ? `Heating's off and it's drawing ${kw.toFixed(1)} kW, so it's reheating the tank${delayed ? ' · Samsung data delayed' : ''}`
+        : start && tankNow != null && tankNow - start.temp >= 0.5 ? `Tank up ${(tankNow - start.temp).toFixed(1)}° since ${HD.u.time(start.at)}`
         : rise >= 0.5 ? `Tank up ${rise.toFixed(1)}° in 30 min` : 'Reheating the tank';
     } else if (heatingOn || heatingSeen) {
       key = 'heat'; label = 'Heating';
