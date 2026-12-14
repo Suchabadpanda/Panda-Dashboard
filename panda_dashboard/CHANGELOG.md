@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.3.160
+- Devices: tumble dryer card (ConnectLife) with checks, energy and controls; Home chip and Attention; dryer plug guard
+
+## 0.3.160
 - Devices: Tumble dryer card (ConnectLife): status, time left, checks (water tank, lint filter, errors), energy and cost, last dry and this week, start/pause/stop and settings; Home chip and Attention items
 - Smart plugs: `guard: 'dryer'` warns before cutting a plug while the dryer is drying
 
