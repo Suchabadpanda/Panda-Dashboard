@@ -338,6 +338,8 @@ HD.config = {
       { name: 'Living room TV socket', switch: 'switch.sonoff_s60zbtpg', power: 'sensor.sonoff_s60zbtpg_power', total: 'sensor.sonoff_s60zbtpg_summation_delivered' },
       { name: 'Robot vacuum socket', switch: 'switch.robot_vacuum_plug', power: 'sensor.robot_vacuum_plug_power', total: 'sensor.robot_vacuum_plug_summation_delivered' },
       { name: '2F landing socket', switch: 'switch.sonoff_s60zbtpg_2', power: 'sensor.sonoff_s60zbtpg_power_2' },
+      // guard: 'dryer' asks twice before cutting the power while the tumble dryer is drying
+      { name: 'Tumble dryer', switch: 'switch.tumble_dryer_plug', power: 'sensor.tumble_dryer_plug_power', today: 'sensor.tumble_dryer_plug_energy_day', month: 'sensor.tumble_dryer_plug_energy_month', guard: 'dryer' },
     ],
     media: ['media_player.office_tv', 'media_player.living_room_tv'],
     washer: 'sensor.washing_machine_machine_state',
@@ -359,6 +361,17 @@ HD.config = {
     name: 'Washing machine', room: 'Kitchen',
     state: 'sensor.washing_machine_machine_state',
     // progress: 'sensor.washing_machine_progress', finish: 'sensor.washing_machine_completion_time',
+    // doneAlertHours: 2,   // how long "finished: ready to unload" stays on Home
+  },
+
+  // Tumble dryer via ConnectLife (Hisense, Gorenje, ASKO…): a card on Devices with its checks (water
+  // tank, filter, errors), start / pause / stop and settings, and a chip on its room. Only status is
+  // needed; the other entities are found from it. Remove this block if you don't have one.
+  dryer: {
+    name: 'Tumble dryer', room: 'Kitchen',
+    status: 'sensor.tumble_dryer_machine_status',
+    // The smart plug it's on (optional): power now and this month's kWh on the card
+    plug: { switch: 'switch.tumble_dryer_plug', power: 'sensor.tumble_dryer_plug_power', today: 'sensor.tumble_dryer_plug_energy_day', month: 'sensor.tumble_dryer_plug_energy_month' },
     // doneAlertHours: 2,   // how long "finished: ready to unload" stays on Home
   },
 

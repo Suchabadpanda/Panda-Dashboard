@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.160
+- Devices: Tumble dryer card (ConnectLife): status, time left, checks (water tank, lint filter, errors), energy and cost, last dry and this week, start/pause/stop and settings; Home chip and Attention items
+- Smart plugs: `guard: 'dryer'` warns before cutting a plug while the dryer is drying
+
 ## 0.3.159
 - Car page: count solar charging as free (hourly grid/battery/solar split), From solar column, Solar session tag
 

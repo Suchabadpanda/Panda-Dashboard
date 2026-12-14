@@ -1,6 +1,6 @@
 /*
  * Devices view: what isn't on the other pages — smart plugs and their use, the
- * dishwasher, the washing machine, the SigenStor hardware, sensor batteries and Home
+ * dishwasher, the washing machine, the tumble dryer, the SigenStor hardware, sensor batteries and Home
  * Assistant's own housekeeping. (Lights, TVs and the PC are on Home and Rooms.)
  */
 window.HD = window.HD || {};
@@ -203,7 +203,10 @@ HD.views = HD.views || {};
       const w = S().num(p.power);
       const extra = p.today ? `${kwh(S().num(p.today), 2)} today · ${kwh(S().num(p.month), 0)} this month` : p.total ? `${kwh(S().num(p.total), 1)} lifetime` : '';
       // Ask before switching (stops a stray tap turning a computer off); `confirm: false` on a plug skips it
-      const ask = p.confirm === false ? '' : ` data-confirm="${esc(`Turn ${on ? 'off' : 'on'} ${p.name}?`)}"`;
+      // A plug with `guard: 'dryer'` warns harder while that appliance is mid-cycle (cutting the power stops it)
+      const guarded = on && p.guard === 'dryer' && HD.dryer && HD.dryer.isBusy();
+      const msg = guarded ? `The tumble dryer is drying, and switching off this plug stops it mid-cycle. Turn off ${p.name} anyway?` : `Turn ${on ? 'off' : 'on'} ${p.name}?`;
+      const ask = p.confirm === false && !guarded ? '' : ` data-confirm="${esc(msg)}"`;
       return `<li><button class="tile ${on ? 'on' : ''}" data-toggle="${sw}"${ask} aria-pressed="${on}" ${S().available(sw) ? '' : 'disabled'}>
         ${icon('plug')}<span><strong>${esc(p.name)}</strong><small>${extra}</small></span><em>${w != null ? `${Math.round(w)} W` : on ? 'On' : 'Off'}</em></button></li>`;
     }).join('');
@@ -220,6 +223,7 @@ HD.views = HD.views || {};
         <section class="panel"><header><h2>Smart plugs</h2></header><ul class="tiles">${plugRows}</ul></section>
         ${HD.dishwasher ? HD.dishwasher.cardHtml() : ''}
         ${HD.washer ? HD.washer.cardHtml() : ''}
+        ${HD.dryer ? HD.dryer.cardHtml() : ''}
         <section class="panel"><header><h2>Solar and battery hardware</h2></header>
           <dl class="kv">
             <div><dt>EMS mode</dt><dd>${esc(HD.u.emsLabel(S().state(e.emsMode)) || '–')}</dd></div>
@@ -246,6 +250,7 @@ HD.views = HD.views || {};
     mount(root) { root.innerHTML = '<div id="devices"></div>'; this.update(); },
     update() {
       if (HD.washer) HD.washer.maybeLoad();
+      if (HD.dryer) HD.dryer.maybeLoad();
       render();
       if (!pv || Date.now() - pvAt > 10 * 60e3) loadStrings().then(render);
       if (Date.now() - diskAt > 30 * 60e3) loadDisk().then(render);

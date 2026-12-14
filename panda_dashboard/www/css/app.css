@@ -1178,6 +1178,18 @@ a.chip { text-decoration: none; }
 .wm-step strong { min-width: 1.2em; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wm-step .chip { min-width: 30px; justify-content: center; cursor: pointer; }
 .washer-panel .kv .wide { grid-column: 1 / -1; }
+/* Tumble dryer (dryer.js): the washer card's layout, plus its checks */
+.td-icon.running .ic path:last-child { animation: td-heat 1.4s ease-in-out infinite; }
+@keyframes td-heat { 50% { transform: translateY(-1.5px); opacity: .55; } }
+.td-checks { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.td-checks li { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--tone, var(--warning)) 45%, var(--line)); background: color-mix(in oklab, var(--tone, var(--warning)) 9%, transparent); }
+.td-checks li .ic { color: var(--tone, var(--warning)); flex: none; }
+.td-checks li.critical { --tone: var(--critical); }
+.td-checks li.info, .td-checks li.card { --tone: var(--cool); }
+.td-ok { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.td-ok .ic { width: 15px; height: 15px; color: var(--s-battery); }
+@media (prefers-reduced-motion: reduce) { .td-icon.running .ic path:last-child { animation: none; } }
 
 /* Read-only status chips on room tiles (washer, dishwasher): a full-width row each that wraps
    onto a second line rather than being cut off in a narrow room */
@@ -1323,14 +1335,14 @@ body { font-variant-numeric: tabular-nums; }
 .car-sw small { color: var(--muted); }
 
 /* View-only screens (users other than those in config.controlBy): controls show their state but can't be used */
-body.view-only :is([data-toggle], [data-hvac], [data-press], [data-shortcut], [data-car], [data-dw], [data-dw-prog], [data-dw-extra], [data-wm], [data-wm-set],
+body.view-only :is([data-toggle], [data-hvac], [data-press], [data-shortcut], [data-car], [data-dw], [data-dw-prog], [data-dw-extra], [data-wm], [data-wm-set], [data-td], [data-td-set],
   [data-vac], [data-vac-select], [data-ac-set], [data-ac-select], [data-ac-temp], [data-ac-hum], [data-ac-switch], [data-ac-option], [data-plan-room], [data-pc], [data-trv-temp],
   [data-trv-sched], [data-trv-sched-on], [data-trv-time], [data-week-start]) {
   cursor: default; pointer-events: none;
 }
-body.view-only :is(button, select, input):is([data-shortcut], [data-car], [data-dw], [data-dw-prog], [data-dw-extra], [data-wm], [data-wm-set], [data-vac], [data-vac-select],
+body.view-only :is(button, select, input):is([data-shortcut], [data-car], [data-dw], [data-dw-prog], [data-dw-extra], [data-wm], [data-wm-set], [data-td], [data-td-set], [data-vac], [data-vac-select],
   [data-ac-set], [data-ac-select], [data-ac-temp], [data-ac-hum], [data-ac-switch], [data-ac-option], [data-hvac], [data-press], [data-trv-temp], [data-trv-sched], [data-trv-sched-on], [data-trv-time], [data-week-start]) { opacity: .6; }
-body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac], [data-dw], [data-wm]) { display: none; }
+body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac], [data-dw], [data-wm], [data-td]) { display: none; }
 .status.view-only-badge { cursor: default; }
 .status.view-only-badge .ic { width: 16px; height: 16px; }
 

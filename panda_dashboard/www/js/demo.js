@@ -153,6 +153,33 @@ window.HD = window.HD || {};
     ['sensor.ewelink_snzb_02p_battery', '100', '%', 'Bedroom 2 Temp/Humidity Battery', 'battery'],
     ['sensor.office_temp_humidity_battery', '62', '%', 'Office Temp/Humidity Battery', 'battery'],
     ['sensor.1f_motion_sensor_battery', '23', '%', '1F Motion Sensor Battery', 'battery'],
+    // Tumble dryer (ConnectLife), part-way through Cotton, lint filter due a clean
+    ['sensor.tumble_dryer_machine_status', 'running', '', 'Tumble dryer Machine status', 'enum'],
+    ['sensor.tumble_dryer_current_program_phase', 'running', '', 'Tumble dryer Current program phase', 'enum'],
+    ['sensor.tumble_dryer_remaining_time_of_selected_program', '47', 'min', 'Tumble dryer Remaining time'],
+    ['sensor.tumble_dryer_selected_program_total_time', '128', 'min', 'Tumble dryer Selected program total time'],
+    ['sensor.tumble_dryer_program_energy_estimate', '1450', 'Wh', 'Tumble dryer Program energy estimate', 'energy'],
+    ['sensor.tumble_dryer_daily_energy', '0.9', 'kWh', 'Tumble dryer Daily energy', 'energy'],
+    ['sensor.tumble_dryer_electricity_consumption', '0.9', 'kWh', 'Tumble dryer Electricity consumption', 'energy'],
+    ['sensor.tumble_dryer_error_code', 'none', '', 'Tumble dryer Error code', 'enum'],
+    ['binary_sensor.tumble_dryer_door', 'off', '', 'Tumble dryer Door', 'door'],
+    ['binary_sensor.tumble_dryer_waterbox_full', 'off', '', 'Tumble dryer Waterbox full'],
+    ['binary_sensor.tumble_dryer_clean_filter', 'on', '', 'Tumble dryer Clean filter'],
+    ['select.tumble_dryer_selected_program', 'cotton', '', 'Tumble dryer Selected program'],
+    ['select.tumble_dryer_drying_level', 'medium', '', 'Tumble dryer Drying level'],
+    ['select.tumble_dryer_dry_time', 'wardrobe', '', 'Tumble dryer Dry time'],
+    ['switch.tumble_dryer_anti_crease', 'on', '', 'Tumble dryer Anti-crease'],
+    ['switch.tumble_dryer_natural_dry', 'off', '', 'Tumble dryer Natural dry'],
+    ['switch.tumble_dryer_child_lock', 'off', '', 'Tumble dryer Child lock'],
+    ['switch.tumble_dryer_drum_light', 'off', '', 'Tumble dryer Drum light'],
+    ['switch.tumble_dryer_mute', 'off', '', 'Tumble dryer Mute'],
+    ['button.tumble_dryer_start', 'unknown', '', 'Tumble dryer Start'],
+    ['button.tumble_dryer_pause', 'unknown', '', 'Tumble dryer Pause'],
+    ['button.tumble_dryer_stop', 'unknown', '', 'Tumble dryer Stop'],
+    ['switch.tumble_dryer_plug', 'on', '', 'Tumble dryer plug'],
+    ['sensor.tumble_dryer_plug_power', '2130', 'W', 'Tumble dryer plug Power', 'power'],
+    ['sensor.tumble_dryer_plug_energy_day', '0.92', 'kWh', 'Tumble dryer plug Energy Day', 'energy'],
+    ['sensor.tumble_dryer_plug_energy_month', '21.4', 'kWh', 'Tumble dryer plug Energy Month', 'energy'],
     // Bosch dishwasher (Home Connect), part-way through Eco 50
     ['sensor.dishwasher_operation_state', 'run', '', 'Dishwasher Operation state', 'enum'],
     ['sensor.dishwasher_door', 'closed', '', 'Dishwasher Door', 'enum'],
@@ -282,6 +309,10 @@ window.HD = window.HD || {};
     wopt('select.washing_machine_water_temperature', { options: ['none', 'cold', '20', '30', '40', '60', '90'] });
     wopt('select.washing_machine_spin_level', { options: ['rinse_hold', 'no_spin', '400', '800', '1000', '1200', '1400'] });
     wopt('number.washing_machine_rinse_cycles', { min: 0, max: 5, step: 1 });
+    // Tumble dryer option lists, as ConnectLife gives them
+    wopt('select.tumble_dryer_selected_program', { options: ['auto', 'allergy_care', 'refresh', 'sportswear', 'towels', 'time', 'cotton', 'baby_care', 'synthetic', 'wool', 'delicates', 'quick_30', 'shirts', 'bedding', 'down', 'eco'] });
+    wopt('select.tumble_dryer_drying_level', { options: ['low', 'medium', 'high'] });
+    wopt('select.tumble_dryer_dry_time', { options: ['wardrobe', 'pre-ironing', 'extra_dry'] });
     // Parts and cleaning reminders (% of life left, cleaning hours or days left, reset buttons)
     [['main_brush', 55, 167, 'h'], ['side_brush', 33, 67, 'h'], ['filter', 8, 12, 'h'], ['sensor_dirty', 0, 0, 'h', 'sensor'],
       ['wheel_dirty', 62, 19, 'd', 'wheel'], ['scale_inhibitor', 85, 933, 'd']].forEach(([k, left, t, u, r]) => {
@@ -569,6 +600,11 @@ window.HD = window.HD || {};
   HD.demo = {
     snapshotTime: SNAP,
     carSchedule: { mode: 'StartAt', startMin: 15, pending: true, departMin: 780, precond: true, precondTimes: 'weekdays', offPeak: false },
+    dryerHistory: [   // two earlier dries this week; this one is still running
+      { start: SNAP - 3 * 864e5 - 5 * 3600e3, end: SNAP - 3 * 864e5 - 5 * 3600e3 + 131 * 60e3 },
+      { start: SNAP - 864e5 - 2 * 3600e3, end: SNAP - 864e5 - 2 * 3600e3 + 104 * 60e3 },
+      { start: SNAP - 81 * 60e3, end: null },
+    ],
     washerLast: { start: SNAP - 864e5 - 3 * 3600e3, end: SNAP - 864e5 - 3 * 3600e3 + 68 * 60e3 },   // yesterday's wash; this one is still running
     trackerIncomeYesterday: { gbp: 3.10, entries: 1, pending: 0, estimated: false },
     trackerIncome: { gbp: 1.85, entries: 1, pending: 0, estimated: true, netAfter: null },

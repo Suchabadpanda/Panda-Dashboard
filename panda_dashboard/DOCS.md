@@ -271,6 +271,33 @@ Notes:
 - Home Assistant can't choose the programme: Start runs the one set on the dial. It can't switch the washer on either.
 - View-only screens see the card but can't use the buttons or settings.
 
+## Tumble dryer
+
+A **Tumble dryer** card on Devices for a dryer added through the [ConnectLife](https://github.com/oyvindwe/connectlife-ha) integration (Hisense, Gorenje, ASKO and others). It shows:
+
+- what it's doing (drying, paused, waiting to start, anti-crease, finished), a progress bar, the time left and the finish time
+- the checks: **water tank full**, **clean the lint filter**, an **error code** or alarm, and the door. When all is well it says so in one line.
+- the programme and dryness, the programme's own energy estimate and what it would cost at the current rate, energy used today, this month's kWh from its smart plug, and the plug's power while it runs
+- the last dry and this week's dries (count and total time), from history
+
+Buttons: Start (asks first, and warns if the water tank is full), Pause, Resume and Stop (asks first). While it isn't drying you can pick the programme, dryness and drying level, and switch anti-crease, natural dry, child lock, drum light and mute. A chip on the room's Home tile links to the card. Attention on Home shows water tank full (warning), clean the filter (info), an error (critical) and "finished: ready to unload" for `doneAlertHours` after a dry.
+
+```js
+dryer: {
+  name: 'Tumble dryer', room: 'Kitchen',
+  status: 'sensor.tumble_dryer_machine_status',
+  plug: { switch: 'switch.tumble_dryer_plug', power: '…', today: '…', month: '…' },   // optional
+  // doneAlertHours: 2, filterAlert: false,
+},
+```
+
+The other entities are found from the `status` id (`sensor.<prefix>_machine_status`). On the Smart plugs card, `guard: 'dryer'` on the dryer's plug changes the confirmation while it's drying, because switching the plug off stops the dry mid-cycle.
+
+Notes:
+
+- Start stays greyed out until remote control is allowed on the dryer (ConnectLife app or the machine), and while the door is open.
+- Many ConnectLife entities are disabled by default and aren't needed.
+
 ## Room sleep mode
 
 A **Sleep mode** button (moon icon) on a room's Home tile stops movement from switching that room's light on, so someone can sleep there. It's an `input_boolean` the room's motion-light automation checks; the dashboard only switches it.

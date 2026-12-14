@@ -141,7 +141,7 @@ HD.views = HD.views || {};
     const t = S().num(r.temp); const h = S().num(r.hum);
     const motion = r.motion && S().state(r.motion) === 'on';
     const lux = r.lux != null ? S().num(r.lux) : null;
-    const lights = [lightBtn(r.light, r.lightName), ...(r.extraLights || []).map((l) => lightBtn(l.id, l.name, l.icon)), holdBtn(r, 'sleep'), holdBtn(r, 'motionOff'), acBtn(r.climate), HD.trv ? HD.trv.chip(r) : '', tvBtn(r.tv), pcBtn(r), washerChip(r), HD.dishwasher ? HD.dishwasher.chip(r.name) : ''].join('');
+    const lights = [lightBtn(r.light, r.lightName), ...(r.extraLights || []).map((l) => lightBtn(l.id, l.name, l.icon)), holdBtn(r, 'sleep'), holdBtn(r, 'motionOff'), acBtn(r.climate), HD.trv ? HD.trv.chip(r) : '', tvBtn(r.tv), pcBtn(r), washerChip(r), HD.dryer ? HD.dryer.chip(r.name) : '', HD.dishwasher ? HD.dishwasher.chip(r.name) : ''].join('');
     const delta = t == null ? '' : (t - HD.config.comfortTarget);
     // A room waiting for its sensor (config has area: but nothing's in that area yet)
     const waiting = t == null && !S().get(r.temp);
@@ -626,6 +626,7 @@ HD.views = HD.views || {};
     if (HD.damp && HD.damp.enabled()) alerts.push(...HD.damp.alerts());
     if (HD.garage) alerts.push(...HD.garage.alerts());
     if (HD.washer) alerts.push(...HD.washer.alerts());
+    if (HD.dryer) alerts.push(...HD.dryer.alerts());
     // Battery-powered sensors running low
     (HD.config.devices.sensorBatteries || []).forEach((id) => {
       const v = S().num(id);
@@ -675,6 +676,7 @@ HD.views = HD.views || {};
       const house = document.getElementById('house'); const now = document.getElementById('now');
       if (!house) return;
       if (HD.washer) HD.washer.maybeLoad();
+      if (HD.dryer) HD.dryer.maybeLoad();
       HD.u.setHTML(house, houseHtml());
       if (HD.sky) HD.sky.place(document.getElementById('sky-host'), house);
       HD.u.setHTML(now, nowHtml());
