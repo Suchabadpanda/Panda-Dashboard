@@ -98,6 +98,7 @@ window.HD = window.HD || {};
     ['sensor.hot_water_tank_temperature', '19', '°C', 'Hot water tank temperature', 'temperature'],
     ['binary_sensor.legionella_cycle', 'off', '', 'Legionella cycle', 'heat'],
     ['sensor.heat_pump_water_pressure', '1.6', 'bar', 'Heat pump water pressure', 'pressure'],
+    ['binary_sensor.heat_pump_compressor', 'off', '', 'Heat pump compressor', 'running'],
     ['water_heater.heat_pump', 'off', '', 'Heat pump'],
     ['climate.heat_pump_indoor1', 'off', '', 'Heat pump INDOOR1'],
     // EV
@@ -573,7 +574,24 @@ window.HD = window.HD || {};
     return out;
   }
 
+  // The compressor's on/off history, traced from the demo heat pump power (on above 0.3 kW,
+  // minute by minute), in Home Assistant's minimal_response shape (s, lu in seconds)
+  function compressorHistory(start) {
+    const fr = K['sensor.heat_pump_power_kw']; const rows = []; let last = null;
+    for (let m = 0; m <= toMin('23:20'); m++) {
+      const t = DAY0 + m * 60000; const st = interp(fr, m) > 0.3 ? 'on' : 'off';
+      if (st === last) continue;
+      last = st;
+      if (t <= start) rows.length = 0;
+      rows.push({ s: st, lu: Math.max(t, start) / 1000 });
+    }
+    return rows;
+  }
+
   function callWS(msg) {
+    if (msg.type === 'history/history_during_period' && (msg.entity_ids || []).includes('binary_sensor.heat_pump_compressor')) {
+      return Promise.resolve({ 'binary_sensor.heat_pump_compressor': compressorHistory(Date.parse(msg.start_time)) });
+    }
     if (msg.type === 'call_service' && msg.domain === 'calendar' && msg.service === 'get_events') return Promise.resolve({ response: demoEvents(msg.service_data) });
     if (msg.type === 'supervisor/api' && msg.endpoint === '/host/info') return Promise.resolve({ disk_total: 28, disk_used: 14.2, disk_free: 12.6 });
     if (msg.type !== 'recorder/statistics_during_period') return Promise.resolve(null);

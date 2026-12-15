@@ -29,6 +29,13 @@ shows an "expected" figure under each COP, from Home Assistant: Heating, Hot wat
 (defaults `sensor.heat_pump_cop_today`, `_yesterday`, `_this_month`). Each is left out when
 Home Assistant doesn't have it.
 
+The Energy page's **Heat pump cycling** card counts runs from the compressor's on/off history
+when Home Assistant has `heatPump.compressor` (default `binary_sensor.heat_pump_compressor`;
+`false` turns it off), so run and rest lengths are to the second. Without it, runs are estimated
+from 5-minute averages of `heatPump.power`. `heatPump.cyclesPower` (W or kW) draws the card's
+power trace from another sensor, such as the heat pump's own reading when `power` is a shared
+circuit. The card says underneath which method it used.
+
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through
 the Supervisor).

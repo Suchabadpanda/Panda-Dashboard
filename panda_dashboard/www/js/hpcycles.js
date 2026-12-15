@@ -9,10 +9,17 @@
  *              Hours the counter hasn't got yet (the current one) come from the power trace.
  *   runningAbove  kW above which a 5-minute reading counts as running (default 0.1)
  *   shortRun   minutes; runs this short or shorter count as short cycles (default 20)
+ *   compressor binary sensor that is on while the compressor runs (default
+ *              binary_sensor.heat_pump_compressor; false turns it off). When Home Assistant
+ *              has it, runs come from its on/off history, to the second, not from power.
+ *   cyclesPower  power sensor for this card's trace and the current hour's bar instead of
+ *              `power` (W or kW; `subtract` isn't applied to it), e.g. the heat pump's own
+ *              reading when `power` is a shared circuit.
  *
- * Runs are found from 5-minute averages, so a run is at least 5 minutes long and two runs
- * less than 5 minutes apart look like one. Home Assistant keeps 5-minute statistics for
- * as long as the recorder keeps history (10 days by default), plenty for 48 hours.
+ * Without the compressor sensor, runs are found from 5-minute power averages, so a run is
+ * at least 5 minutes long and two runs less than 5 minutes apart look like one. Home
+ * Assistant keeps 5-minute statistics and state history for as long as the recorder keeps
+ * history (10 days by default), plenty for 48 hours.
  */
 window.HD = window.HD || {};
 
@@ -31,7 +38,35 @@ window.HD = window.HD || {};
   let loading = false;
 
   const energyId = () => C().energy || ((HD.config.energy || {}).totals || {}).heatPump;
-  const subtractIds = () => [].concat(C().subtract || []).filter(Boolean);
+  const subtractIds = () => (C().cyclesPower ? [] : [].concat(C().subtract || []).filter(Boolean));
+  const powerId = () => C().cyclesPower || C().power;
+  const compressorId = () => (C().compressor === false ? null : C().compressor || 'binary_sensor.heat_pump_compressor');
+  const BLIP = 60e3;          // compressor offs shorter than this are a glitch, not a rest
+  const GAP = 5 * 60e3;       // unavailable for longer than this ends a run
+
+  // Runs from the compressor's on/off history. rows: [ms, state], oldest first; the first
+  // row is the state at the window's start. A run on at the start is `open` (not a start);
+  // one still on now is `ongoing`. Short unavailable spells inside a run are bridged.
+  function compressorRuns(rows, start, ts) {
+    const runs = []; let cur = null; let unk = null;
+    const close = (at) => { cur.end = at; cur = null; };
+    rows.forEach(([t0, s]) => {
+      const t = Math.max(t0, start);
+      if (s === 'on') {
+        if (cur && unk != null && t - unk > GAP) close(unk);
+        unk = null;
+        if (cur) return;
+        const last = runs[runs.length - 1];
+        if (last && t - last.end < BLIP) { cur = last; cur.end = null; return; }   // a glitch, not a rest
+        cur = { start: t, end: null, open: t <= start }; runs.push(cur);
+      } else if (s === 'off') {
+        if (cur) close(unk != null && t - unk > GAP ? unk : t);
+        unk = null;
+      } else if (cur && unk == null) unk = t;      // unavailable / unknown
+    });
+    if (cur) { if (unk != null && ts - unk > GAP) close(unk); else { cur.end = ts; cur.ongoing = true; } }
+    return runs;
+  }
 
   async function load(force) {
     if (loading || !C().power) return;
@@ -43,28 +78,43 @@ window.HD = window.HD || {};
     const day = new Date(ts); day.setHours(0, 0, 0, 0);
     const start = want === 'today' ? day.getTime() : Math.ceil(ts / H) * H - want * H;
     const end = want === 'today' ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() : Math.ceil(ts / H) * H;
-    const pid = C().power; const sub = subtractIds(); const eid = energyId();
+    const pid = powerId(); const sub = subtractIds(); const eid = energyId();
+    const cid = compressorId(); const useCp = !!(cid && S().states[cid]);
+    // A power sensor in W (Samsung's own reading) is shown in kW like the rest
+    const scale = String(S().attr(pid, 'unit_of_measurement') || 'kW').toLowerCase() === 'w' ? 1e-3 : 1;
     try {
-      const [fine, hourly] = await Promise.all([
+      const [fine, hourly, hist] = await Promise.all([
         HD.ha.stats([pid, ...sub], start, ts, '5minute', ['mean']),
         eid ? HD.ha.stats([eid], start, ts, 'hour', ['change']).catch(() => ({})) : Promise.resolve({}),
+        useCp ? HD.ha.callWS({ type: 'history/history_during_period', start_time: new Date(start).toISOString(), end_time: new Date(ts).toISOString(),
+          entity_ids: [cid], minimal_response: true, no_attributes: true, significant_changes_only: false }).catch((e) => { console.warn('Compressor history unavailable', e); return null; })
+          : Promise.resolve(null),
       ]);
       // 5-minute heat pump power, the other loads on its circuit taken off
       const others = sub.map((id) => new Map((fine[id] || []).map((r) => [r.start, r.mean || 0])));
       const pts = (fine[pid] || []).filter((r) => r.mean != null)
-        .map((r) => [r.start, Math.max(0, r.mean - others.reduce((a, m) => a + (m.get(r.start) || 0), 0))]);
+        .map((r) => [r.start, Math.max(0, r.mean * scale - others.reduce((a, m) => a + (m.get(r.start) || 0), 0))]);
 
-      // Runs: consecutive 5-minute readings above the running line
       const on = C().runningAbove ?? 0.1;
-      const runs = []; let cur = null;
-      pts.forEach(([t, kw], i) => {
-        const gap = i > 0 && t - pts[i - 1][0] > M5;    // missing readings end a run
-        if (kw > on && cur && !gap) { cur.end = t + M5; cur.kwh += kw / 12; cur.peak = Math.max(cur.peak, kw); }
-        else if (kw > on) { cur = { start: t, end: t + M5, kwh: kw / 12, peak: kw, open: i === 0 }; runs.push(cur); }
-        else cur = null;
-      });
-      // A run still going at the last reading hasn't finished yet
-      if (runs.length && pts.length && runs[runs.length - 1].end === pts[pts.length - 1][0] + M5 && ts - pts[pts.length - 1][0] < 15 * 60e3) runs[runs.length - 1].ongoing = true;
+      const cpRows = ((hist || {})[cid] || [])
+        .map((x) => [((x.lu || x.lc) * 1000) || Date.parse(x.last_changed), String(x.s ?? x.state).toLowerCase()])
+        .filter(([t]) => !isNaN(t)).sort((a, b) => a[0] - b[0]);
+      let runs; let source;
+      if (cpRows.length) {
+        // Runs: the compressor's own on/off record
+        runs = compressorRuns(cpRows, start, ts); source = 'compressor';
+      } else {
+        // Runs: consecutive 5-minute readings above the running line
+        runs = []; let cur = null; source = 'power';
+        pts.forEach(([t, kw], i) => {
+          const gap = i > 0 && t - pts[i - 1][0] > M5;    // missing readings end a run
+          if (kw > on && cur && !gap) cur.end = t + M5;
+          else if (kw > on) { cur = { start: t, end: t + M5, open: i === 0 }; runs.push(cur); }
+          else cur = null;
+        });
+        // A run still going at the last reading hasn't finished yet
+        if (runs.length && pts.length && runs[runs.length - 1].end === pts[pts.length - 1][0] + M5 && ts - pts[pts.length - 1][0] < 15 * 60e3) runs[runs.length - 1].ongoing = true;
+      }
 
       // Hourly bars: the counter where it has the hour, otherwise the power trace
       const counter = new Map(((hourly || {})[eid] || []).map((r) => [r.start, Math.max(0, r.change || 0)]));
@@ -73,10 +123,12 @@ window.HD = window.HD || {};
         const p = pts.filter(([x]) => x >= t && x < t + H);
         const est = p.length ? p.reduce((a, [, v]) => a + v / 12, 0) : null;
         const hrRuns = runs.filter((r) => r.start >= t && r.start < t + H && !r.open);
-        const runMin = p.filter(([, v]) => v > on).length * 5;
+        const runMin = source === 'compressor'
+          ? Math.round(runs.reduce((a, r) => a + Math.max(0, Math.min(r.end, t + H) - Math.max(r.start, t)), 0) / 60e3)
+          : p.filter(([, v]) => v > on).length * 5;
         hours.push({ t, kwh: counter.has(t) ? counter.get(t) : est, fromCounter: counter.has(t), starts: hrRuns.length, runMin, current: t <= ts && ts < t + H });
       }
-      cache[want] = { data: { range: want, pts, runs, hours, start, end, ts }, at: Date.now() };
+      cache[want] = { data: { range: want, pts, runs, hours, start, end, ts, source }, at: Date.now() };
       return true;
     } catch (e) { console.warn('Heat pump cycling unavailable', e); } finally { loading = false; }
   }
@@ -124,6 +176,7 @@ window.HD = window.HD || {};
           <div class="${s.short >= 3 ? 'warn' : ''}"><dt>Short runs</dt><dd>${s.short} <small>${s.shortRun} min or less</small></dd></div>
           <div><dt>Running</dt><dd>${mins(s.onMin)} <small>${Math.round(Math.min(1, s.onMin / (span * 60)) * 100)}% of the time</small></dd></div>
         </dl>
+        <p class="sub hpc-src">${data.source === 'compressor' ? 'Runs and rests from the compressor\'s on/off record.' : 'Runs estimated from 5-minute power averages.'}</p>
         <div id="chart-hpc" class="chart-box"></div>
         <div id="chart-hpc-power" class="chart-box"></div></div>`;
     }

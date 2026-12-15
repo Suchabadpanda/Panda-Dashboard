@@ -168,9 +168,13 @@ HD.config = {
     // subtract: ['sensor.wall_connector_power'],   // other loads measured on the same circuit as
     //                                              // power (e.g. an EV charger on a SigenStor smart-load port)
     energyToday: 'sensor.heat_pump_energy_today',
-    // Energy → Heat pump cycling: hourly kWh from this counter (default energy.totals.heatPump),
-    // runs found from power's 5-minute statistics; runs of shortRun minutes or less count as short cycles
+    // Energy → Heat pump cycling: hourly kWh from this counter (default energy.totals.heatPump);
+    // runs of shortRun minutes or less count as short cycles. Runs come from the compressor's
+    // on/off history when Home Assistant has `compressor` (default binary_sensor.heat_pump_compressor,
+    // false = off), otherwise from power's 5-minute statistics. cyclesPower: a power sensor (W or kW)
+    // for this card's trace instead of power, e.g. the heat pump's own reading on a shared circuit.
     // energy: 'sensor.heat_pump_energy', shortRun: 20,
+    // compressor: 'binary_sensor.heat_pump_compressor', cyclesPower: 'sensor.heat_pump_power',
     tankTemp: 'sensor.hot_water_tank_temperature',
     legionella: 'binary_sensor.legionella_cycle',
     waterHeater: 'water_heater.heat_pump',
