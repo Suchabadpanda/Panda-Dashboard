@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.161
+- Heat pump cycling: count runs from the compressor's on/off record; optional cyclesPower for the trace
+
 ## 0.3.160
 - Devices: tumble dryer card (ConnectLife) with checks, energy and controls; Home chip and Attention; dryer plug guard
 
