@@ -20,6 +20,28 @@ window.HD = window.HD || {};
   let base = null;          // the tracker's ingress path, once found
   let tried = 0;            // when the last look-up that found nothing ran
   const state = { cop: null, income: null, incomeYesterday: null, loadedAt: 0 };
+
+  // The last figures and the tracker's address are kept in this browser, so the card shows
+  // at once when the page opens (with its "Updated" time) while fresh ones load, and the
+  // two Supervisor look-ups are skipped. Figures from an earlier day are not shown.
+  const LS = 'hd.tracker';
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS) || 'null');
+      if (!saved) return;
+      if (saved.base && !base) base = saved.base;
+      if (saved.loadedAt && new Date(saved.loadedAt).toDateString() === new Date().toDateString() && !state.cop) {
+        Object.assign(state, { cop: saved.cop || null, income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
+      }
+    } catch (e) { /* storage blocked or damaged: start afresh */ }
+  }
+  function save() {
+    try { localStorage.setItem(LS, JSON.stringify({ base, cop: state.cop, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
+  }
+  function forgetBase() {
+    base = null;
+    try { const saved = JSON.parse(localStorage.getItem(LS) || 'null'); if (saved) { saved.base = null; localStorage.setItem(LS, JSON.stringify(saved)); } } catch (e) { /* storage blocked */ }
+  }
   // Local calendar day as YYYY-MM-DD (the tracker's entry days are local days)
   const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoDay(d); };
@@ -115,11 +137,12 @@ window.HD = window.HD || {};
       } : null;
       state.loadedAt = Date.now();
       fails = 0; clearTimeout(retryTimer); retryTimer = null;
+      save();
       HD.store.emit(null);
     } catch (e) {
       console.warn('Energy tracker unavailable', e);
       // Not found under that path any more (add-on reinstalled): look it up again next time
-      if (/HTTP 40[34]/.test(String(e && e.message))) base = null;
+      if (/HTTP 40[34]/.test(String(e && e.message))) forgetBase();
       retrySoon();
     }
   }
@@ -165,6 +188,7 @@ window.HD = window.HD || {};
   let timer = null;
   function init() {
     if (timer) return;      // one refresh timer, however often this is called
+    if (S().mode === 'live' && HD.config.tracker !== false) { restore(); if (state.cop) HD.store.emit(null); }
     load();
     // Every 5 minutes: the tracker works out today's COP afresh every 5 minutes (it was
     // asked every 15, so the card could lag the tracker by up to 20 minutes)
@@ -175,11 +199,11 @@ window.HD = window.HD || {};
       if (document.hidden) return;
       if (pending || !state.cop || Date.now() - state.loadedAt > EVERY) { pending = false; load(); }
     });
-    // Home Assistant reconnected after a drop: try again at once if the figures are missing
+    // Home Assistant reconnected after a drop: load at once if the figures are missing or old
     let lastMode = S().mode;
     HD.store.on(() => {
       const m = S().mode; if (m === lastMode) return; lastMode = m;
-      if (m === 'live' && !state.cop && !document.hidden) { fails = 0; load(); }
+      if (m === 'live' && (!state.cop || Date.now() - state.loadedAt > EVERY) && !document.hidden) { fails = 0; load(); }
     });
   }
 
