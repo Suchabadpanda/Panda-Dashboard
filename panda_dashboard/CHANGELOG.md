@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.163
+- COP card: show the last figures at once, remember the tracker's address
+
 ## 0.3.162
 - COP card: refresh every 5 minutes and show when it was updated
 
