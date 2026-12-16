@@ -18,15 +18,19 @@ window.HD = window.HD || {};
 (function () {
   const S = () => HD.store;
   let base = null;          // the tracker's ingress path, once found
-  let tried = false;
+  let tried = 0;            // when the last look-up that found nothing ran
   const state = { cop: null, income: null, incomeYesterday: null, loadedAt: 0 };
   // Local calendar day as YYYY-MM-DD (the tracker's entry days are local days)
   const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoDay(d); };
 
+  // A failed look-up is tried again (at most every 10 s): it can fail just because
+  // Home Assistant or the Supervisor was busy when the page opened, and giving up for good
+  // then left the COP card missing until the page was reloaded.
   async function findTracker() {
-    if (base || tried) return base;
-    tried = true;
+    if (base) return base;
+    if (tried && Date.now() - tried < 10e3) return null;
+    tried = Date.now();
     const want = (HD.config.tracker && HD.config.tracker.slug) || null;
     try {
       const res = await HD.ha.callWS({ type: 'supervisor/api', endpoint: '/addons', method: 'get' });
@@ -55,10 +59,21 @@ window.HD = window.HD || {};
     if (!busy) busy = loadNow().finally(() => { busy = null; });
     return busy;
   }
+  // A load that fails (not connected yet, tracker busy or restarting, ingress session lapsed
+  // while a phone was asleep) is tried again soon: 15 s, 30 s, 1, 2, 4 then every 5 min,
+  // instead of waiting for the 15-minute refresh.
+  let retryTimer = null; let fails = 0;
+  function retrySoon() {
+    clearTimeout(retryTimer);
+    const wait = Math.min(15e3 * 2 ** fails, 5 * 60e3);
+    fails += 1;
+    retryTimer = setTimeout(() => { retryTimer = null; if (document.hidden) { pending = true; return; } load(); }, wait);
+  }
+  let pending = false;      // a retry fell due while the page was hidden
   async function loadNow() {
     if (HD.config.tracker === false) return;
     if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
-    if (S().mode !== 'live' || !(await findTracker())) return;
+    if (S().mode !== 'live' || !(await findTracker())) { retrySoon(); return; }
     try {
       const [today, heating, extra] = await Promise.all([getJson('/api/today'), getJson('/api/heating'), getJson('/api/income').catch(() => null)]);
       // Yesterday's extra income: the entries for that day (amount null = not measured yet)
@@ -99,8 +114,14 @@ window.HD = window.HD || {};
         day: new Date().toDateString(),
       } : null;
       state.loadedAt = Date.now();
+      fails = 0; clearTimeout(retryTimer); retryTimer = null;
       HD.store.emit(null);
-    } catch (e) { console.warn('Energy tracker unavailable', e); }
+    } catch (e) {
+      console.warn('Energy tracker unavailable', e);
+      // Not found under that path any more (add-on reinstalled): look it up again next time
+      if (/HTTP 40[34]/.test(String(e && e.message))) base = null;
+      retrySoon();
+    }
   }
 
   // The tracker's tariff history: every period with its import bands and VAT, back to
@@ -145,6 +166,18 @@ window.HD = window.HD || {};
     if (timer) return;      // one refresh timer, however often this is called
     load();
     timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60 * 1000);   // the tracker works in half hours; no need to ask often
+    // Back on screen (a phone woken, the app reopened): load now if a retry was missed,
+    // nothing has loaded yet, or the last figures are over 15 minutes old.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (pending || !state.cop || Date.now() - state.loadedAt > 15 * 60e3) { pending = false; load(); }
+    });
+    // Home Assistant reconnected after a drop: try again at once if the figures are missing
+    let lastMode = S().mode;
+    HD.store.on(() => {
+      const m = S().mode; if (m === lastMode) return; lastMode = m;
+      if (m === 'live' && !state.cop && !document.hidden) { fails = 0; load(); }
+    });
   }
 
   HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; },
