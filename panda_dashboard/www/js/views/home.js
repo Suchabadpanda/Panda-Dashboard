@@ -460,6 +460,9 @@ HD.views = HD.views || {};
     };
     // No "up to" range figure (removed Dec 2026 at Nan's request), even if HA provides "high".
     const ex = (v) => (v == null ? '' : `<small class="cop-exp">expected ${v.toFixed(1)}</small>`);
+    // When the figures were fetched: shows at a glance if they've gone stale
+    const at = HD.tracker.loadedAt;
+    const upd = at && S().mode !== 'demo' ? `<p class="cop-upd">Updated ${esc(HD.u.time(new Date(at)))}</p>` : '';
     const since = c.meteredFrom ? HD.u.fmt(new Date(`${c.meteredFrom}T00:00`), { day: 'numeric', month: 'short' }) : '';
     const title = c.metered
       ? `Heat out ÷ electricity in, from the Energy Tracker: measured with the heat meter since ${since}, modelled before it (calibrated by the meter)`
@@ -481,6 +484,7 @@ HD.views = HD.views || {};
           ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
         ${copBar(c)}
+        ${upd}
       </section>`;
   }
 

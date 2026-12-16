@@ -61,7 +61,7 @@ window.HD = window.HD || {};
   }
   // A load that fails (not connected yet, tracker busy or restarting, ingress session lapsed
   // while a phone was asleep) is tried again soon: 15 s, 30 s, 1, 2, 4 then every 5 min,
-  // instead of waiting for the 15-minute refresh.
+  // instead of waiting for the next refresh.
   let retryTimer = null; let fails = 0;
   function retrySoon() {
     clearTimeout(retryTimer);
@@ -161,16 +161,19 @@ window.HD = window.HD || {};
     };
   }
 
+  const EVERY = 5 * 60e3;
   let timer = null;
   function init() {
     if (timer) return;      // one refresh timer, however often this is called
     load();
-    timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60 * 1000);   // the tracker works in half hours; no need to ask often
+    // Every 5 minutes: the tracker works out today's COP afresh every 5 minutes (it was
+    // asked every 15, so the card could lag the tracker by up to 20 minutes)
+    timer = setInterval(() => { if (!document.hidden) load(); }, EVERY);
     // Back on screen (a phone woken, the app reopened): load now if a retry was missed,
-    // nothing has loaded yet, or the last figures are over 15 minutes old.
+    // nothing has loaded yet, or the last figures are over 5 minutes old.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
-      if (pending || !state.cop || Date.now() - state.loadedAt > 15 * 60e3) { pending = false; load(); }
+      if (pending || !state.cop || Date.now() - state.loadedAt > EVERY) { pending = false; load(); }
     });
     // Home Assistant reconnected after a drop: try again at once if the figures are missing
     let lastMode = S().mode;
@@ -180,7 +183,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; },
+  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get loadedAt() { return state.loadedAt; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

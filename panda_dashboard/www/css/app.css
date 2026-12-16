@@ -297,6 +297,7 @@ button { font: inherit; color: inherit; }
 .cop-main span { display: block; font-size: 13px; color: var(--muted); }
 .cop-main b { display: block; font: 600 34px/1.1 var(--font-num); color: var(--ink); }
 .now-block p.cop-heat { margin-top: 8px; }
+.now-block p.cop-upd { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: right; }
 .slots h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .slot-rate { font: 600 12px/1 var(--font-num); color: var(--good, #4fae7d); }
 .slot-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
