@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.162
+- COP card: refresh every 5 minutes and show when it was updated
+
 ## 0.3.161
 - Heat pump cycling: count runs from the compressor's on/off record; optional cyclesPower for the trace
 
