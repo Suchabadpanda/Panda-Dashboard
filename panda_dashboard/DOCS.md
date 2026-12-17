@@ -36,6 +36,10 @@ from 5-minute averages of `heatPump.power`. `heatPump.cyclesPower` (W or kW) dra
 power trace from another sensor, such as the heat pump's own reading when `power` is a shared
 circuit. The card says underneath which method it used.
 
+**Short cycles** counts runs of `heatPump.shortRun` minutes or less (default 20) that the
+compressor restarts within `heatPump.shortRest` minutes (default 15). A short run followed by a
+long rest, such as the end of a hot water reheat, isn't counted. Three or more turn the figure amber.
+
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through
 the Supervisor).

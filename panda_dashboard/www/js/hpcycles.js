@@ -8,7 +8,9 @@
  *   energy     kWh lifetime counter for the hourly bars (default energy.totals.heatPump).
  *              Hours the counter hasn't got yet (the current one) come from the power trace.
  *   runningAbove  kW above which a 5-minute reading counts as running (default 0.1)
- *   shortRun   minutes; runs this short or shorter count as short cycles (default 20)
+ *   shortRun   minutes; a run this short or shorter… (default 20)
+ *   shortRest  …followed by a restart within this many minutes is a short cycle (default 15).
+ *              A short run followed by a long rest isn't counted.
  *   compressor binary sensor that is on while the compressor runs (default
  *              binary_sensor.heat_pump_compressor; false turns it off). When Home Assistant
  *              has it, runs come from its on/off history, to the second, not from power.
@@ -138,16 +140,22 @@ window.HD = window.HD || {};
 
   function summary() {
     const shortRun = C().shortRun ?? 20;
+    const shortRest = C().shortRest ?? 15;
     const done = data.runs.filter((r) => !r.open);
     const finished = done.filter((r) => !r.ongoing);
     const lens = finished.map(runMins);
     const kwhTotal = data.hours.reduce((a, h) => a + (h.kwh || 0), 0);
-    const short = lens.filter((m) => m <= shortRun).length;
+    // Short cycles: a short run that the compressor restarts soon after. A run still waiting
+    // for its next start isn't counted (yet); one on at the window's start has no known length.
+    const short = data.runs.filter((r, i) => {
+      const next = data.runs[i + 1];
+      return !r.open && !r.ongoing && next && runMins(r) <= shortRun && (next.start - r.end) / 60e3 <= shortRest;
+    }).length;
     const offs = [];
     for (let i = 1; i < data.runs.length; i++) offs.push((data.runs[i].start - data.runs[i - 1].end) / 60e3);
     const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
     const busiest = data.hours.reduce((b, h) => (h.starts > (b ? b.starts : 0) ? h : b), null);
-    return { kwhTotal, starts: done.length, avgRun: avg(lens), longest: lens.length ? Math.max(...lens) : null, short, shortRun, avgOff: avg(offs), busiest, onMin: data.hours.reduce((a, h) => a + h.runMin, 0) };
+    return { kwhTotal, starts: done.length, avgRun: avg(lens), longest: lens.length ? Math.max(...lens) : null, short, shortRun, shortRest, avgOff: avg(offs), busiest, onMin: data.hours.reduce((a, h) => a + h.runMin, 0) };
   }
 
   // Hours the figures cover: since midnight for Today, else the chosen range
@@ -173,7 +181,7 @@ window.HD = window.HD || {};
           <div><dt>Average run</dt><dd>${s.avgRun != null ? mins(s.avgRun) : '–'}</dd></div>
           <div><dt>Longest run</dt><dd>${s.longest != null ? mins(s.longest) : '–'}</dd></div>
           <div><dt>Average rest</dt><dd>${s.avgOff != null ? mins(s.avgOff) : '–'}</dd></div>
-          <div class="${s.short >= 3 ? 'warn' : ''}"><dt>Short runs</dt><dd>${s.short} <small>${s.shortRun} min or less</small></dd></div>
+          <div class="${s.short >= 3 ? 'warn' : ''}" title="A run of ${s.shortRun} min or less followed by a restart within ${s.shortRest} min"><dt>Short cycles</dt><dd>${s.short} <small>≤${s.shortRun} min on, ≤${s.shortRest} min off</small></dd></div>
           <div><dt>Running</dt><dd>${mins(s.onMin)} <small>${Math.round(Math.min(1, s.onMin / (span * 60)) * 100)}% of the time</small></dd></div>
         </dl>
         <p class="sub hpc-src">${data.source === 'compressor' ? 'Runs and rests from the compressor\'s on/off record.' : 'Runs estimated from 5-minute power averages.'}</p>
