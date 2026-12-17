@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.164
+- Heat pump cycling: count short cycles (short run + quick restart) instead of short runs
+
 ## 0.3.163
 - COP card: show the last figures at once, remember the tracker's address
 
