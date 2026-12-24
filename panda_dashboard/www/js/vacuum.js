@@ -474,6 +474,29 @@ window.HD = window.HD || {};
     busySet.add(key);
     job().catch(fail).finally(() => { busySet.delete(key); HD.app.refresh(); });
   }
+  // Clean, pause and dock go through Dreame's cloud and can take most of a minute when it
+  // struggles to reach the robot, so the button says so until the call is answered.
+  // Home Assistant also reports success when it skips a robot that has just dropped out (even
+  // while its state still reads "docked"), so success is only claimed once the robot has been
+  // seen in the state the command leads to. That state is watched from the press onwards,
+  // because the robot can go unavailable again before the call is answered.
+  const UNREACHABLE = 'Robot not reachable, try again in a moment';
+  const CALL_LIMIT = 90e3; const CONFIRM_LIMIT = 6e3;
+  function command(key, call, reached, done) {
+    const e = entity();
+    if (!S().available(e)) { HD.app.toast(UNREACHABLE); return; }
+    send(key, async () => {
+      let seen = false; let late = null;
+      const look = () => { if (reached(S().state(e))) seen = true; return seen; };
+      const watch = setInterval(look, 200);
+      HD.app.toast('Sending to robot…'); HD.app.refresh();
+      try {
+        await Promise.race([call(), new Promise((_, no) => { late = setTimeout(() => no(new Error('no answer yet, check the robot before trying again')), CALL_LIMIT); })]);
+        for (const end = Date.now() + CONFIRM_LIMIT; !look() && Date.now() < end;) await new Promise((r) => setTimeout(r, 200));
+      } finally { clearInterval(watch); clearTimeout(late); }
+      HD.app.toast(seen ? done() : UNREACHABLE);
+    });
+  }
   function toggleRoom(segId) {
     segId = Number(segId);
     if (selected.has(segId)) selected.delete(segId); else selected.add(segId);
@@ -485,14 +508,16 @@ window.HD = window.HD || {};
     const whole = !segs.length;
     // More than one pass needs a room clean (vacuum.start has no repeats), so name every room
     if (whole && passes > 1) segs = rooms().map((r) => r.id);
-    const p = segs.length
-      ? HD.ha.callService('dreame_vacuum', 'vacuum_clean_segment', { entity_id: e, segments: segs, ...(passes > 1 ? { repeats: passes } : {}) })
-      : HD.ha.callService('vacuum', 'start', { entity_id: e });
     const what = whole ? 'the whole floor' : `${segs.length} room${segs.length > 1 ? 's' : ''}`;
-    p.then(() => { HD.app.toast(`Cleaning ${what}${passes > 1 ? `, ${passes} passes` : ''}`); selected.clear(); HD.app.refresh(); }).catch(fail);
+    command('clean', () => (segs.length
+      ? HD.ha.callService('dreame_vacuum', 'vacuum_clean_segment', { entity_id: e, segments: segs, ...(passes > 1 ? { repeats: passes } : {}) })
+      : HD.ha.callService('vacuum', 'start', { entity_id: e })), (st) => st === 'cleaning',
+    () => { selected.clear(); return `Cleaning ${what}${passes > 1 ? `, ${passes} passes` : ''}`; });
   }
-  const pause = () => HD.ha.callService('vacuum', 'pause', { entity_id: entity() }).catch(fail);
-  const dock = () => HD.ha.callService('vacuum', 'return_to_base', { entity_id: entity() }).catch(fail);
+  const pause = () => command('pause', () => HD.ha.callService('vacuum', 'pause', { entity_id: entity() }),
+    (st) => ['paused', 'idle', 'docked'].includes(st), () => 'Robot paused');
+  const dock = () => command('dock', () => HD.ha.callService('vacuum', 'return_to_base', { entity_id: entity() }),
+    (st) => ['returning', 'docked'].includes(st), () => 'Robot going back to its dock');
 
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest('[data-vac]'); if (!t) return;
@@ -604,9 +629,9 @@ window.HD = window.HD || {};
         </div>
         ${settingsHtml(v)}
         <div class="vac-actions">
-          <button class="btn" data-vac="clean" ${v.available ? '' : 'disabled'}>${sel.length ? `Clean ${sel.length} room${sel.length > 1 ? 's' : ''}` : 'Clean everywhere'}</button>
-          ${v.busy ? '<button class="btn ghost" data-vac="pause">Pause</button>' : ''}
-          ${v.state !== 'docked' ? `<button class="btn ghost" data-vac="dock" ${v.available ? '' : 'disabled'}>Dock</button>` : ''}
+          <button class="btn" data-vac="clean" ${v.available && !busySet.has('clean') ? '' : 'disabled'}>${busySet.has('clean') ? 'Sending to robot…' : sel.length ? `Clean ${sel.length} room${sel.length > 1 ? 's' : ''}` : 'Clean everywhere'}</button>
+          ${v.busy ? `<button class="btn ghost" data-vac="pause" ${busySet.has('pause') ? 'disabled' : ''}>${busySet.has('pause') ? 'Pausing…' : 'Pause'}</button>` : ''}
+          ${v.state !== 'docked' ? `<button class="btn ghost" data-vac="dock" ${v.available && !busySet.has('dock') ? '' : 'disabled'}>${busySet.has('dock') ? 'Sending to dock…' : 'Dock'}</button>` : ''}
           ${sel.length ? '<button class="btn ghost" data-vac="clear">Clear</button>' : ''}
         </div>
         ${partsHtml()}
