@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.165
+- Robot vacuum: show when a command is being sent, and say so when the robot can't be reached
+
 ## 0.3.164
 - Heat pump cycling: count short cycles (short run + quick restart) instead of short runs
 
