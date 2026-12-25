@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.169
+- Week page: annual leave in the calendar removes that day's work
+
 ## 0.3.168
 - Price the hours either side of a rate change correctly; cost so far uses each hour's own rate
 
