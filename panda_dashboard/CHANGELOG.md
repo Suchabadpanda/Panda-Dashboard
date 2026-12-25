@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.166
+- Car page: ev.ignore leaves out times when someone else's car was on the charger
+
 ## 0.3.165
 - Robot vacuum: show when a command is being sent, and say so when the robot can't be reached
 
