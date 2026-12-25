@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.168
+- Price the hours either side of a rate change correctly; cost so far uses each hour's own rate
+
 ## 0.3.167
 - Car page: guest charging sessions, recognised automatically and kept out of the car's own totals
 
