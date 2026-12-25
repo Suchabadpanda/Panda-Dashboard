@@ -206,6 +206,8 @@ HD.config = {
     // chargedIn: { '2026-01': 240 },  // a month's total charged (kWh, e.g. from the Tesla app) for months
                                        // Home Assistant only partly recorded: the rest moves out of
                                        // "before records" into that year (Car → Charging totals)
+    // ignore: [{ from: '2026-01-10T18:00', to: '2026-01-11T09:00' }],  // someone else's car on the charger:
+                                       // the Car page leaves these times out (whole hours; other pages still count them)
     tyreTarget: 42,              // recommended tyre pressure, psi (low warning 3 psi under)
     // Car → Versus petrol: what the odometer's miles would have cost in fuel in a petrol car,
     // against the lifetime charging cost. mpg is UK mpg (real-world, not the official figure);
