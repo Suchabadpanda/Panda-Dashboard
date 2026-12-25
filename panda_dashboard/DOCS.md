@@ -450,6 +450,8 @@ input_datetime:
 
 (If you create them in YAML, leave `initial` out once they exist, or a restart resets them.) Without the helpers, start times are saved on each screen. Optional `input_number.work_hours_<day>` overrides that day's hours.
 
+**Annual leave.** A calendar event whose title starts with "Annual leave" (capitals don't matter) removes the work block from every day it covers. An all-day event always counts; a timed one only if it covers the whole of that day's work. To use another title, set `week.work.leave` to a regular expression, e.g. `leave: '^(annual leave|day off)'`; `leave: false` turns this off. Events on calendars in `hide` aren't read.
+
 **Alternating items.** A routine item with `cycle: ['Refuse', 'Recycling']` and `from` (a date in a Refuse week) changes its name every week; `{}` in `label` is replaced, e.g. `label: '{} bin out'`.
 
 **Ticking off a routine item.** Give a routine item `doneWhen: 'input_boolean.…'`; while it's on, the item is shown ticked for the current week. For example, an automation can turn it on when you've been in a zone for 20 minutes on Saturday or Sunday, and another turns it off at Monday 00:00:

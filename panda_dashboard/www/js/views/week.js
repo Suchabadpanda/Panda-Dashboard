@@ -2,6 +2,7 @@
  * Week view: a Monday–Sunday timetable.
  *   - Work blocks: each workday's start time (helper input_datetime.work_start_<day>, else
  *     saved on this screen) plus its hours (input_number.work_hours_<day>, else config).
+ *     Days covered by a leave event (title starting "Annual leave") have no work block.
  *   - Routine blocks: generated from config.week.routine, so nothing is written to a calendar.
  *   - Calendar events: Home Assistant calendars via calendar.get_events, de-duplicated on
  *     title + start. Any timed event that overlaps the day's work block is a clash.
@@ -66,6 +67,13 @@ HD.views = HD.views || {};
     const id = helper(work().hoursHelper, day);
     const v = id && S().available(id) ? S().num(id) : null;
     return v != null ? v : (+work().hours[day] || 0);
+  }
+  // Annual leave: a calendar event whose title matches week.work.leave (a regular expression;
+  // false turns it off) and that covers the whole of the day's work, all-day or timed
+  function leaveRe() {
+    const v = (C().work || {}).leave;
+    if (v === false) return null;
+    try { return new RegExp(v || '^annual leave\\b', 'i'); } catch { return null; }
   }
   const pending = {};   // start times sent to Home Assistant but not back yet
   function startFor(day) {
@@ -156,8 +164,13 @@ HD.views = HD.views || {};
     const key = KEYS[i];
     const date = addDays(weekStart(), i); const next = addDays(date, 1);
     const w = work(); const hours = hoursFor(key);
-    const ws = hours > 0 ? startFor(key) : null; const we = ws != null ? ws + hours + w.breakH : null;
-    const d = { i, key, name: NAMES[i], date, hours, ws, we, blocks: [], events: [], chips: [], today: ymd(date) === ymd(new Date()) };
+    const evList = ev.key === weekStart().getTime() ? ev.list : [];   // never last week's events on this week's days
+    let ws = hours > 0 ? startFor(key) : null; let we = ws != null ? ws + hours + w.breakH : null;
+    const re = ws != null ? leaveRe() : null;
+    const onLeave = !!re && evList.some((x) => re.test(x.title) && x.s < next && x.e > date
+      && (x.allDay || ((x.s <= date || hourOf(x.s) <= ws) && (x.e >= next || hourOf(x.e) >= we))));
+    if (onLeave) { ws = null; we = null; }
+    const d = { i, key, name: NAMES[i], date, hours, ws, we, onLeave, blocks: [], events: [], chips: [], today: ymd(date) === ymd(new Date()) };
     d.warn = ws == null ? '' : we > w.to + 1e-6 ? `Finishes ${hm(we)}, past ${hm(w.to)}` : ws < w.from - 1e-6 ? `Starts before ${hm(w.from)}` : '';
 
     routine().filter((r) => r.days.includes(key) && happens(r)).forEach((r) => {
@@ -168,7 +181,6 @@ HD.views = HD.views || {};
       d.blocks.push({ s, e, title: c.label, note: note || '', type: r.type || 'family', done: isDone(r) });
     });
 
-    const evList = ev.key === weekStart().getTime() ? ev.list : [];   // never last week's events on this week's days
     evList.forEach((x) => {
       if (x.allDay) { if (x.s < next && x.e > date) d.chips.push({ title: x.title, type: 'event', cal: x.cal }); return; }
       if (!(x.s < next && x.e > date)) return;
@@ -210,7 +222,7 @@ HD.views = HD.views || {};
       ? `<div class="${cls}" title="${esc(tip)}" style="top:${y(b.s)}px;height:${h}px;${lane}${extra}"><div class="one"><span class="t">${t}</span>${b.note ? `<span class="m"> · ${esc(b.note)}</span>` : ''}</div></div>`
       : `<div class="${cls}" title="${esc(tip)}" style="top:${y(b.s)}px;height:${h}px;${lane}${extra}"><div class="t">${t}</div>${b.note ? `<div class="m">${esc(b.note)}</div>` : ''}</div>`;
   }
-  const dayLine = (d) => (d.ws != null ? `${hm(d.ws)} – ${hm(d.we)} · ${hrs(d.hours)}` : d.i >= 5 ? 'Weekend' : 'Day off');
+  const dayLine = (d) => (d.ws != null ? `${hm(d.ws)} – ${hm(d.we)} · ${hrs(d.hours)}` : d.onLeave ? 'Annual leave' : d.i >= 5 ? 'Weekend' : 'Day off');
   const dateLabel = (d) => HD.u.fmt(d, { day: 'numeric', month: 'short' });
 
   function gridHtml(days) {
@@ -260,6 +272,7 @@ HD.views = HD.views || {};
     const can = HD.access.canControl();
     const ctl = days.filter((d) => d.ws != null).map((d) => `<label class="wk-ctl"><b>${d.name.slice(0, 3)} start</b>
       <input type="time" step="900" value="${hm(d.ws)}" data-week-start="${d.key}" ${can ? '' : 'disabled'}></label>`).join('');
+    if (!ctl && days.some((d) => d.onLeave)) return '<p class="note">On annual leave, so no work this week.</p>';
     if (!ctl) return '<p class="note">No workdays set. Add <code>week.work.hours</code> to config.js.</p>';
     return `${ctl}<label class="wk-ctl"><b>Same start every day</b><input type="time" step="900" value="" data-week-start="all" ${can ? '' : 'disabled'}></label>
       <p class="wk-sync">${syncsInHA() ? 'Start times are saved in Home Assistant, so every screen shows the same.' : 'Start times are saved on this screen only. Create the <code>input_datetime.work_start_…</code> helpers to share them.'}</p>`;

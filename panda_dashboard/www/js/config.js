@@ -407,6 +407,7 @@ HD.config = {
       window: ['07:00', '19:00'],                        // flexible-hours window (hatched)
       start: '08:00',                                    // until a start time is set
       breakMins: 0,                                      // added to each day's end time
+      // leave: '^annual leave\\b',                        // calendar events with this title remove that day's work (default; false = off)
     },
     // type: work | family | flex (dashed, "either day") | home | event. allDay: true → a chip.
     // every: 2, from: 'YYYY-MM-DD' → alternate weeks. doneWhen: an input_boolean that ticks it off this week.
