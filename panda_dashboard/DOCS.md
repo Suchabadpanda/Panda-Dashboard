@@ -524,6 +524,91 @@ Enable Tesla Fleet's disabled sensors *Scheduled charging pending*, *Preconditio
 
 The start and departure times are read from the Tesla Fleet diagnostics, so they need an admin login. The car card warns when the car has no schedule, because it would then start charging, at the peak rate, as soon as it's plugged in. It also warns when the schedule starts outside the cheap hours. `ev.schedule: false` hides all of this.
 
+## Car: guest charging
+
+When someone else's car is on your Wall Connector, the Car page can list it as a **Guest** session and keep it out of your car's sessions, costs, totals and petrol comparison. The charger can't tell cars apart, so Home Assistant works it out from your own car: it's yours as soon as your car reports being plugged in at home, and a guest's once the charger has run for 15 minutes without that (counted from the start of the session). A late report from your car turns it back.
+
+Add this under `template:` in `configuration.yaml` with your own car's entities, then reload template entities. The Car page finds the two sensors by name; `ev.guest` in `config.js` renames them or, set to `false`, turns this off.
+
+```yaml
+  - triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.tesla_wall_connector_vehicle_connected
+          - binary_sensor.tesla_wall_connector_contactor_closed
+          - binary_sensor.espteslasolar_charger
+          - sensor.model_y_charging
+          - device_tracker.model_y_location
+      - trigger: time_pattern
+        minutes: "*"
+    variables:
+      prev: "{{ states('sensor.car_on_charger') }}"
+      plug: "{{ states('binary_sensor.tesla_wall_connector_vehicle_connected') }}"
+      # A new plug-in: off -> on, or on with no session known (not unavailable -> on)
+      fresh: >
+        {{ plug == 'on' and (prev not in ['checking', 'mine', 'guest']
+           or (trigger.platform == 'state' and trigger.from_state is not none
+               and trigger.entity_id == 'binary_sensor.tesla_wall_connector_vehicle_connected'
+               and trigger.from_state.state == 'off')) }}
+      since: "{{ now().isoformat() if fresh else state_attr('sensor.car_on_charger', 'since') }}"
+      running_min: >
+        {% set c = states.binary_sensor.tesla_wall_connector_contactor_closed %}
+        {{ ((now() - c.last_changed).total_seconds() / 60) if c and c.state == 'on' else 0 }}
+      # Only reports from about the plug-in onwards count: the last reading can be old
+      mine: >
+        {% set from = (as_datetime(since, now()) - timedelta(minutes=2)) %}
+        {% set ble = states.binary_sensor.espteslasolar_charger %}
+        {% set fleet = states.sensor.model_y_charging %}
+        {{ (ble is not none and ble.state == 'on' and ble.last_changed >= from)
+           or (fleet is not none and is_state('device_tracker.model_y_location', 'home')
+               and fleet.state in ['starting', 'charging', 'stopped', 'complete', 'no_power']
+               and (fleet.last_changed >= from or (fleet.state == 'charging' and running_min >= 12))) }}
+    sensor:
+      - name: Car on charger
+        unique_id: car_on_charger
+        icon: mdi:car-electric
+        state: >
+          {% if plug == 'off' %}no_car
+          {% elif plug != 'on' %}{{ prev if prev in ['no_car', 'checking', 'mine', 'guest'] else 'no_car' }}
+          {% elif mine or (prev == 'mine' and not fresh) %}mine
+          {% elif fresh %}checking
+          {% elif prev == 'guest' %}guest
+          {% elif running_min >= 15 and not is_state('sensor.model_y_charging', 'unavailable') %}guest
+          {% else %}checking{% endif %}
+        attributes:
+          since: "{{ since if plug != 'off' else none }}"
+  # Energy put into other people's cars, all time. Follows the charger's session counter
+  # (which restarts at each plug-in), so a session recognised as a guest after 15 minutes is
+  # still counted from its start, and one that turns out to be mine is taken back off.
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.tesla_wall_connector_session_energy
+          - sensor.car_on_charger
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.tesla_wall_connector_session_energy') and has_value('sensor.car_on_charger') }}"
+    variables:
+      who: "{{ states('sensor.car_on_charger') }}"
+      session: "{{ states('sensor.tesla_wall_connector_session_energy') | float(0) }}"
+      total: "{{ states('sensor.guest_car_charging_energy') | float(0) }}"
+      counted: "{{ state_attr('sensor.guest_car_charging_energy', 'counted') | float(0) }}"
+    sensor:
+      - name: Guest car charging energy
+        unique_id: guest_car_charging_energy
+        icon: mdi:car-clock
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total
+        state: >
+          {% if who == 'guest' %}{{ (total + (session - counted if session >= counted else session)) | round(3) }}
+          {% elif who in ['mine', 'checking'] %}{{ (total - counted) | round(3) }}
+          {% else %}{{ total }}{% endif %}
+        attributes:
+          # kWh of the session now plugged in that the total already includes
+          counted: "{{ session if who == 'guest' else 0 }}"
+```
+
 ## Car: versus petrol
 
 `ev.compare = { name, mpg, petrolPence, since, startMiles }` adds a **Versus petrol** panel under Charging totals. It works out what the car's miles (odometer − `startMiles`) would have cost in fuel at `mpg` (UK mpg; use the real-world figure, not the official one) and `petrolPence` a litre (the average over the period). It sets that against the lifetime charging cost, and shows the saving, the pence a mile of each, and about how much a year that saving comes to since `since` (`'YYYY-MM-DD'`, when the EV arrived; shown after 30 days). Fuel only: tax, servicing and insurance aren't counted. Public charging isn't counted either, because the Wall Connector can't see it. Leave `ev.compare` out to hide the panel.

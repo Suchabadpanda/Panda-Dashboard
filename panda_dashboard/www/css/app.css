@@ -938,6 +938,7 @@ thead th { color: var(--muted); font-weight: 500; }
 .sessions .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .sessions .tag.cheap { color: var(--s-battery); border-color: color-mix(in oklab, var(--s-battery) 45%, var(--line)); }
 .sessions .tag.peak { color: var(--warning); border-color: color-mix(in oklab, var(--warning) 50%, var(--line)); }
+.sessions .tag.guest { color: var(--s-cost); border-color: color-mix(in oklab, var(--s-cost) 60%, var(--line)); }
 .sessions .tag.solar { color: var(--s-solar); border-color: color-mix(in oklab, var(--s-solar) 50%, var(--line)); }
 
 /* Car drawing: an original crossover that shows what the car is doing */

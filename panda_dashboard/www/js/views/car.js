@@ -12,18 +12,41 @@ HD.views = HD.views || {};
   const C = () => HD.config;
   const nowTs = HD.u.now;
 
-  // ── Other people's cars: config.ev.ignore = [{ from, to }] (local times) ──
-  // Charging in these windows was someone else's car, so the Car page leaves it out of its
-  // sessions, chart, totals and petrol comparison, and doesn't take the Wall Connector's live
-  // readings for this car's. Statistics are hourly: an hour the window touches is left out
-  // whole. The meter's own history, and the rest of the dashboard, still have all of it.
-  const ignores = () => [].concat((C().ev && C().ev.ignore) || [])
-    .map((w) => ({ from: Date.parse(w && w.from), to: Date.parse(w && w.to) }))
-    .filter((w) => w.to > w.from);
-  const ignoredHour = (start) => ignores().some((w) => start + 3600e3 > w.from && start < w.to);
-  const ignoredNow = () => { const ts = nowTs(); return ignores().some((w) => ts >= w.from && ts < w.to); };
-  const wcPowerNow = () => (ignoredNow() ? 0 : S().num(C().ev.power) || 0);
-  const wcPlugged = () => !ignoredNow() && S().state(C().ev.connected) === 'on';
+  // ── Guest cars ──
+  // The Wall Connector can't tell whose car is plugged in; Home Assistant works it out from
+  // this car's own reports (see DOCS: guest charging) and keeps two sensors:
+  //   who     no_car | checking | mine | guest, for the car plugged in now
+  //   energy  kWh put into guests' cars, all time
+  // Guest charging has its own sessions and totals and stays out of this car's. Without the
+  // sensors everything on the charger is this car's. config.ev.guest = { who, energy }
+  // renames them, false turns this off.
+  const guestIds = () => (C().ev && C().ev.guest === false ? {} : { who: 'sensor.car_on_charger', energy: 'sensor.guest_car_charging_energy', ...((C().ev && C().ev.guest) || {}) });
+  const who = () => (guestIds().who ? S().state(guestIds().who) : null);
+  const notMine = () => ['guest', 'checking'].includes(who());
+  const wcPowerNow = () => (notMine() ? 0 : S().num(C().ev.power) || 0);
+  const wcPlugged = () => !notMine() && S().state(C().ev.connected) === 'on';
+
+  // How much of each charger hour went into a guest's car: Map of hour start → kWh. A session
+  // is only known to be a guest's some minutes in, and is then added in one go, so whatever an
+  // hour can't hold belongs to the hours before it (and a negative correction likewise). The
+  // part of the current hour the statistics don't have yet is included, for the same reason.
+  function guestHours(id, rows, guestRows) {
+    const out = new Map(); const gid = guestIds().energy;
+    const live = gid ? HD.u.stateKwh(gid) : null;
+    if (!rows.length || (live == null && !(guestRows || []).length)) return out;
+    const g = new Map((guestRows || []).map((x) => [x.start, x.change || 0]));
+    const ahead = (list, now) => { const l = list[list.length - 1]; const st = l ? l.state : 0; return now != null && st != null ? now - st : 0; };
+    const list = [...rows, { start: rows[rows.length - 1].start + 3600e3, change: Math.max(0, ahead(rows, HD.u.stateKwh(id))) }];
+    g.set(list[list.length - 1].start, ahead(guestRows || [], live));
+    let carry = 0;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const need = carry + (g.get(list[i].start) || 0);
+      const take = Math.min(Math.max(0, need), Math.max(0, list[i].change || 0));
+      if (take > 0) out.set(list[i].start, take);
+      carry = Math.abs(need - take) < 0.02 ? 0 : need - take;
+    }
+    return out;
+  }
 
   // Minutes until the cheap window starts (or ends, when inside it)
   function minutesToSwitch(ts) {
@@ -190,8 +213,24 @@ HD.views = HD.views || {};
       ${extra ? `<p class="sub car-eta-note">${extra}</p>` : ''}`;
   }
 
+  // A guest's car on the charger (or one not recognised yet): only what the charger knows
+  function guestHtml(ts) {
+    const ev = C().ev; const checking = who() === 'checking';
+    const live = S().num(ev.power) || 0; const sess = S().num(ev.session); const rate = HD.tariff.importRate(ts);
+    const title = checking ? 'Checking whose car this is' : live > 0.1 ? 'Guest car charging' : 'Guest car plugged in';
+    return `<h3 class="sub-head">${title}</h3>
+      ${priceStrip(ts, null)}
+      <dl class="kv plan-kv">
+        <div><dt>Power</dt><dd>${kw(live)}</dd></div>
+        <div><dt>Added this session</dt><dd>${kwh(sess)}</dd></div>
+        <div><dt>Cost so far</dt><dd>${sess != null ? `≈ ${gbp(sess * rate)}` : '–'}<small> at ${pence(rate)}</small></dd></div>
+      </dl>
+      <p class="sub">${checking ? `If your car hasn't reported being plugged in after 15 minutes of charging, this becomes a guest session.` : `Kept out of your car's charging and costs.`}</p>`;
+  }
+
   function planHtml() {
     const ev = C().ev; const ts = nowTs();
+    if (notMine()) return guestHtml(ts);
     const soc = num('soc'); const limit = num('limit') || 100;
     const pack = ev.batteryKwh || 60; const rateKw = ev.chargeKw || 7.2;
     const chargingState = val('charging');
@@ -316,34 +355,36 @@ HD.views = HD.views || {};
       const odo = pick('odometer');
       const { import: impId, discharge: disId } = C().energy.totals || {};
       const [h, o] = await Promise.all([
-        HD.ha.stats([id, impId, disId].filter(Boolean), start, ts, 'hour', ['change']),
+        HD.ha.stats([id, impId, disId, guestIds().energy].filter(Boolean), start, ts, 'hour', ['change', 'state']),
         odo ? HD.ha.stats([odo.id], month0.getTime() - 864e5, ts, 'day', ['state', 'max']).catch(() => ({})) : Promise.resolve({}),
       ]);
-      const used = (h[id] || []).filter((r) => (r.change || 0) > 0.05);
-      const rows = used.filter((r) => !ignoredHour(r.start));
-      const skipped = new Map();   // day → kWh that went into someone else's car
-      used.filter((r) => ignoredHour(r.start)).forEach((r) => { const d = new Date(r.start).setHours(0, 0, 0, 0); skipped.set(d, (skipped.get(d) || 0) + r.change); });
+      const rows = (h[id] || []).filter((r) => (r.change || 0) > 0.05);
+      const guest = guestHours(id, h[id] || [], h[guestIds().energy]);
+      const guestDays = new Map();   // day → kWh into guests' cars
+      rows.forEach((r) => { const k = guest.get(r.start); if (k) { const d = new Date(r.start).setHours(0, 0, 0, 0); guestDays.set(d, (guestDays.get(d) || 0) + k); } });
       // Group hours into sessions: a gap of more than 2 h starts a new one
       const imp = impId && h[impId] ? hourMap(h[impId]) : null; const dis = disId && h[disId] ? hourMap(h[disId]) : null;
-      const sessions = [];
-      rows.forEach((r) => {
+      const group = (isGuest) => { const sessions = []; rows.forEach((r) => {
+        const inGuest = guest.get(r.start) || 0; const k = isGuest ? inGuest : r.change - inGuest;
+        if (k <= 0.05) return;
         const last = sessions[sessions.length - 1];
-        const sp = imp ? splitHour(r.change, imp.get(r.start), dis ? dis.get(r.start) : 0) : { solar: 0, battery: 0, grid: r.change };
+        const sp = share(imp ? splitHour(r.change, imp.get(r.start), dis ? dis.get(r.start) : 0) : { solar: 0, battery: 0, grid: r.change }, k / r.change);
         const rate = HD.tariff.importRate(r.start + 1);
         const cost = sp.grid * rate + sp.battery * HD.tariff.tariffAt(r.start).offPeak;
         const gridRate = sp.grid > 0.05 ? rate : 0;   // only grid hours decide "Some peak"
-        if (last && r.start - last.end <= 2 * 3600e3) { last.end = r.start + 3600e3; last.kwh += r.change; last.cost += cost; last.solar += sp.solar; if (gridRate > last.maxRate) last.maxRate = gridRate; }
-        else sessions.push({ start: r.start, end: r.start + 3600e3, kwh: r.change, cost, solar: sp.solar, maxRate: gridRate });
-      });
-      const month = sessions.filter((x) => x.start >= month0.getTime());
+        if (last && r.start - last.end <= 2 * 3600e3) { last.end = r.start + 3600e3; last.kwh += k; last.cost += cost; last.solar += sp.solar; if (gridRate > last.maxRate) last.maxRate = gridRate; }
+        else sessions.push({ guest: isGuest, start: r.start, end: r.start + 3600e3, kwh: k, cost, solar: sp.solar, maxRate: gridRate });
+      }); return sessions; };
+      const mine = group(false); const guests = group(true);
+      const inMonth = (list) => { const m = list.filter((x) => x.start >= month0.getTime()); return { kwh: m.reduce((t, x) => t + x.kwh, 0), cost: m.reduce((t, x) => t + x.cost, 0) }; };
       const oRows = (odo && o[odo.id]) || [];
       const ov = oRows.map((r) => r.state ?? r.max).filter((v) => v != null);
       const days = oRows.length;
       const miles = ov.length > 1 ? toMiles(ov[ov.length - 1] - ov[0], unit('odometer')) : null;
       history = {
-        skipped,
-        sessions: sessions.slice(-5).reverse(),
-        month: { kwh: month.reduce((a, x) => a + x.kwh, 0), cost: month.reduce((a, x) => a + x.cost, 0), miles: days >= 7 ? miles : null, odoDays: days },
+        guestDays, monthGuest: inMonth(guests),
+        sessions: [...mine, ...guests].sort((a, b) => a.start - b.start).slice(-5).reverse(),
+        month: { ...inMonth(mine), miles: days >= 7 ? miles : null, odoDays: days },
       };
     } catch (e) { console.warn('Charging history unavailable', e); }
   }
@@ -356,7 +397,7 @@ HD.views = HD.views || {};
     const ppm = m.miles ? (m.cost * 100) / m.miles : null;
     const list = history.sessions.length ? `<ul class="sessions">${history.sessions.map((x) => `<li>
         <span>${HD.u.fmt(x.start, { weekday: 'short', day: 'numeric', month: 'short' })}<small>${clock(x.start)}–${clock(x.end)}</small></span>
-        ${x.solar >= 0.5 && x.solar >= x.kwh * 0.5 ? `<span class="tag solar" title="${kwh(x.solar, 1)} from your own solar">Solar</span>`
+        ${x.guest ? '<span class="tag guest" title="Not counted in your car\'s charging">Guest</span>' : x.solar >= 0.5 && x.solar >= x.kwh * 0.5 ? `<span class="tag solar" title="${kwh(x.solar, 1)} from your own solar">Solar</span>`
           : `<span class="tag ${x.maxRate > t.offPeak + 0.001 ? 'peak' : 'cheap'}"${x.solar >= 0.5 ? ` title="${kwh(x.solar, 1)} from your own solar"` : ''}>${x.maxRate > t.offPeak + 0.001 ? 'Some peak' : 'Cheap'}</span>`}
         <b>${kwh(x.kwh, 1)}</b><b>${gbp(x.cost)}</b></li>`).join('')}</ul>` : '<p class="sub">No charging in the last 5 weeks.</p>';
     return `<h3 class="sub-head">Recent charging</h3>
@@ -365,7 +406,7 @@ HD.views = HD.views || {};
         <div><dt>Cost</dt><dd>${gbp(m.cost)}</dd></div>
         <div><dt>Per mile</dt><dd>${ppm != null ? `${ppm.toFixed(1)}p` : '–'}<small>${ppm != null ? ` over ${Math.round(m.miles)} mi` : m.odoDays ? ' needs a week of mileage' : ''}</small></dd></div>
       </dl>
-      ${list}${ignoredNow() || history.skipped.size ? `<p class="sub">Not counted: another car's charging${history.skipped.size ? ` (${[...history.skipped].map(([d, k]) => `${HD.u.fmt(d, { day: 'numeric', month: 'short' })}, ${kwh(k, 1)}`).join('; ')})` : ''}.</p>` : ''}`;
+      ${list}${history.monthGuest.kwh > 0.05 ? `<p class="sub">Guest cars in ${monthName}: ${kwh(history.monthGuest.kwh, 1)}, ${gbp(history.monthGuest.cost)}. Not in the figures above.</p>` : ''}`;
   }
 
   // ── Charging totals: lifetime and each calendar year, with an estimated cost ──
@@ -391,6 +432,7 @@ HD.views = HD.views || {};
     const battery = Math.min(c - grid, Math.max(0, dis || 0));
     return { solar: c - grid - battery, battery, grid };
   }
+  const share = (sp, f) => ({ solar: sp.solar * f, battery: sp.battery * f, grid: sp.grid * f });
   const hourMap = (rows) => { const m = new Map(); (rows || []).forEach((r) => m.set(r.start, Math.max(0, r.change || 0))); return m; };
 
   let totals = null; let totalsAt = 0;
@@ -403,7 +445,7 @@ HD.views = HD.views || {};
     const ts = nowTs();
     try {
       const [res, periods] = await Promise.all([
-        HD.ha.stats([id, impId, disId].filter(Boolean), Date.UTC(2015, 0, 1), ts, 'hour', ['change', 'state'], Infinity),   // lifetime: every hour Home Assistant has
+        HD.ha.stats([id, impId, disId, guestIds().energy].filter(Boolean), Date.UTC(2015, 0, 1), ts, 'hour', ['change', 'state'], Infinity),   // lifetime: every hour Home Assistant has
         HD.tracker && HD.tracker.tariffs ? HD.tracker.tariffs().catch(() => null) : null,
       ]);
       const tr = periods ? HD.tracker.rates(periods) : null;
@@ -425,19 +467,23 @@ HD.views = HD.views || {};
         years.set(y, o);
         const mk = `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`; months.set(mk, (months.get(mk) || 0) + kwh);
       };
-      let ignored = 0;   // someone else's car (config.ev.ignore)
-      rows.forEach((r) => { const v = Math.max(0, r.change || 0); if (v > 0 && ignoredHour(r.start)) ignored += v; else if (v > 0) add(r.start, v, rateAt(r.start), imp ? splitHour(v, imp.get(r.start), dis ? dis.get(r.start) : 0) : null); });
+      // Guests' cars are totalled on their own
+      const guest = guestHours(id, rows, res[guestIds().energy]); const guests = { kwh: 0, cost: 0 };
+      const addHour = (when, v, rate, src) => {
+        const k = Math.min(v, guest.get(when) || 0); const sp = src || { solar: 0, battery: 0, grid: v };
+        if (k > 0) { const gs = share(sp, k / v); guests.kwh += k; guests.cost += gs.grid * rate + gs.battery * cheapRateAt(when); }
+        if (v - k > 0) add(when, v - k, rate, share(sp, (v - k) / v));
+      };
+      rows.forEach((r) => { const v = Math.max(0, r.change || 0); if (v > 0) addHour(r.start, v, rateAt(r.start), imp ? splitHour(v, imp.get(r.start), dis ? dis.get(r.start) : 0) : null); });
       const first = rows[0]; const last = rows[rows.length - 1];
       const live = HD.u.stateKwh(id);
       // Since the last finished hour (the live counter is ahead of the statistics)
       const lastState = last && last.state != null ? last.state : null;
-      if (live != null && lastState != null && live - lastState > 0.01 && live - lastState < 50) {
-        if (ignoredHour(last.start + 3600e3)) ignored += live - lastState; else add(ts, live - lastState, rateAt(ts));
-      }
+      if (live != null && lastState != null && live - lastState > 0.01 && live - lastState < 50) addHour(last.start + 3600e3, live - lastState, rateAt(ts));
       // Before Home Assistant: the counter's reading when recording began
       const recorded = [...years.values()].reduce((a, y) => a + y.kwh, 0);
       let before = first && first.state != null ? Math.max(0, first.state - Math.max(0, first.change || 0))
-        : live != null ? Math.max(0, live - recorded - ignored) : 0;
+        : live != null ? Math.max(0, live - recorded - guests.kwh) : 0;
       const recStart = first ? first.start : ts;
       let beforeCost = 0; let beforeHow = 'last';
       const since = ev.chargerSince ? Date.parse(`${ev.chargerSince}T00:00:00`) : NaN;
@@ -472,7 +518,8 @@ HD.views = HD.views || {};
         recorded, before, beforeCost, addedKwh, beforeHow, beforeRate: before > 0 ? beforeCost / before : null,
         chargerSince: Number.isFinite(since) ? since : null,
         source: fromTracker && !fromDash ? 'tracker' : fromTracker ? 'mixed' : 'dashboard',
-        lifetime: live != null ? live - ignored : recorded + before,
+        lifetime: live != null ? live - guests.kwh : recorded + before,
+        guests,
       };
       totals.lifetimeCost = totals.years.reduce((a, y) => a + y.cost, 0) + totals.beforeCost;
       totals.solarKwh = totals.years.reduce((a, y) => a + y.solarKwh, 0);
@@ -499,7 +546,7 @@ HD.views = HD.views || {};
         <div><dt>${thisYear} cost</dt><dd>${cur.added ? '≈ ' : ''}${gbp(cur.cost, 0)}</dd></div>
       </dl>
       <div class="table-scroll"><table class="years-table"><thead><tr><th>Year</th><th>Charged</th><th>Cost</th><th>Per kWh</th>${t.split ? '<th title="The car\'s own solar, counted as free">From solar</th>' : ''}<th>Cheap rate</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="${t.split ? 6 : 5}">No charging recorded yet.</td></tr>'}${beforeRow}</tbody></table></div>
+        <tbody>${rows || '<tr><td colspan="${t.split ? 6 : 5}">No charging recorded yet.</td></tr>'}${beforeRow}${t.guests.kwh > 0.05 ? `<tr class="est"><td>Guest cars</td><td>${kwh(t.guests.kwh, 1)}</td><td>${gbp(t.guests.cost)}</td><td>${ppk(t.guests)}</td>${t.split ? '<td>–</td>' : ''}<td>–</td></tr>` : ''}</tbody></table></div>
     </div>`;
   }
 
@@ -928,7 +975,7 @@ HD.views = HD.views || {};
     const carPower = num('chargerPower');
     const plugged = wcPlugged() || val('cable') === 'on' || (chargingState && !['disconnected', 'unknown'].includes(chargingState));
     const power = Math.max(wcPower, carPower || 0);
-    const statusText = power > 0.1 ? `Charging at ${kw(power)}` : chargingState === 'complete' ? 'Charge complete' : plugged ? 'Plugged in, not charging' : 'Not plugged in';
+    const statusText = who() === 'checking' && !plugged ? 'Checking whose car is plugged in' : power > 0.1 ? `Charging at ${kw(power)}` : chargingState === 'complete' ? 'Charge complete' : plugged ? 'Plugged in, not charging' : 'Not plugged in';
     const tp = ['tpmsFl', 'tpmsFr', 'tpmsRl', 'tpmsRr'].map((k) => toPsi(num(k), unit(k)));
     const target = ev.tyreTarget || 42;
     const lowTyres = tp.filter((v) => v != null && v < target - 3).length;
@@ -1085,24 +1132,25 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { vsPetrol, splitHour, pick, soc: () => num('soc'), extraIds: () => [...updateCands(), ...schedIds().filter((id) => S().get(id))] };
+  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'), extraIds: () => [...Object.values(guestIds()), ...updateCands(), ...schedIds().filter((id) => S().get(id))] };
 
   function drawHistory() {
     const d = HD.data.daily; const box = document.getElementById('chart-ev');
     if (!d || !box) return;
     const id = C().energy.totals.ev;
-    const skipped = (history && history.skipped) || new Map();
-    const vals = (d.series[id] || []).map((v, i) => (v != null && skipped.has(d.days[i]) ? Math.max(0, v - skipped.get(d.days[i])) : v));
+    const guestDays = (history && history.guestDays) || new Map();
+    const guest = d.days.map((day) => guestDays.get(day) || 0); const guestKwh = guest.reduce((a, v) => a + v, 0);
+    const vals = (d.series[id] || []).map((v, i) => (v != null ? Math.max(0, v - guest[i]) : v));
     const cats = d.days.map((ts) => HD.u.fmt(ts, { day: 'numeric', month: 'short' }));
     const long = d.days.map((ts) => HD.u.fmt(ts, { weekday: 'short', day: 'numeric', month: 'short' }));
     const total = vals.reduce((a, v) => a + (v || 0), 0);
     const t = HD.tariff.tariffAt(nowTs());
-    document.getElementById('ev-summary').innerHTML = `${kwh(total, 0)} over 30 days, about ${gbp(total * t.offPeak)} if all on the cheap rate (${gbp(total * t.peak)} at peak).`;
+    document.getElementById('ev-summary').innerHTML = `${kwh(total, 0)} over 30 days, about ${gbp(total * t.offPeak)} if all on the cheap rate (${gbp(total * t.peak)} at peak).${guestKwh > 0.05 ? ` Guests took another ${kwh(guestKwh, 1)}.` : ''}`;
     HD.chart.bars(box, {
       label: 'Car charging per day', height: 200, categories: cats, tipLabels: long,
       format: (v, tick) => (tick ? `${v}` : `${v.toFixed(1)} kWh`),
-      series: [{ name: 'Car charging', values: vals, color: 'var(--s-load)' }],
-      tipExtra: (i) => `<div class="tip-note">≈ ${gbp((vals[i] || 0) * t.offPeak)} at ${pence(t.offPeak)}</div>`,
+      series: [{ name: 'Car charging', values: vals, color: 'var(--s-load)' }, ...(guestKwh > 0.05 ? [{ name: 'Guest cars', values: guest, color: 'var(--s-cost)' }] : [])],
+      tipExtra: (i) => `<div class="tip-note">≈ ${gbp(((vals[i] || 0) + guest[i]) * t.offPeak)} at ${pence(t.offPeak)}</div>`,
     });
   }
 
@@ -1115,7 +1163,7 @@ HD.views = HD.views || {};
         <section class="panel charge-panel"><header><h2>Charge now?</h2></header><div id="car-advice"></div>
           <div id="car-plan" class="charge-block"></div><div id="car-solar"></div><div id="car-history" class="charge-block"></div></section>
         <section class="panel wide"><header><h2>Charging, last 30 days</h2><p id="ev-summary"></p></header><div id="chart-ev" class="chart-box"></div></section>
-        <section class="panel wide"><header><h2>Charging totals</h2><p>Lifetime and by year, from the Wall Connector</p></header><div id="car-totals"></div></section>
+        <section class="panel wide"><header><h2>Charging totals</h2><p>Your car, lifetime and by year, from the Wall Connector</p></header><div id="car-totals"></div></section>
         ${C().ev && C().ev.compare ? `<section class="panel wide"><header><h2>Versus petrol</h2><p>${petrolSub()}</p></header><div id="car-petrol"></div></section>` : ''}
       </div>`;
       this.update(); this.redraw();
@@ -1133,7 +1181,7 @@ HD.views = HD.views || {};
     },
     redraw() {
       drawHistory();
-      Promise.all([loadHistory(), loadForecast(), loadTotals()]).then(() => { this.update(); if (history && history.skipped.size) drawHistory(); });
+      Promise.all([loadHistory(), loadForecast(), loadTotals()]).then(() => { this.update(); if (history && history.guestDays.size) drawHistory(); });
     },
   };
 })();
