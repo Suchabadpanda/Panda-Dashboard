@@ -203,10 +203,14 @@ window.HD = window.HD || {};
     ]);
     const t = (row) => ((row.lu || row.lc) * 1000) || Date.parse(row.last_updated || row.last_changed);
     const st = (row) => row.s ?? row.state;
-    rateHist = ((r || {})[l.rate] || []).map((row) => [Math.max(t(row), start), parseFloat(st(row))]).filter(([ts, v]) => Number.isFinite(ts) && Number.isFinite(v));
+    // The sensors switch a fraction of a second after the minute the rate really changes
+    // (00:00:00.2 for midnight). Put such changes on the minute, or an hour priced at its
+    // start gets the rate from before the change.
+    const onMinute = (ts) => (ts % 60e3 < 5e3 ? ts - (ts % 60e3) : ts);
+    rateHist = ((r || {})[l.rate] || []).map((row) => [Math.max(onMinute(t(row)), start), parseFloat(st(row))]).filter(([ts, v]) => Number.isFinite(ts) && Number.isFinite(v));
     const out = []; let open = null;
     ((r || {})[l.slot] || []).forEach((row) => {
-      const ts = Math.max(t(row), start); const on = st(row) === 'on';
+      const ts = Math.max(onMinute(t(row)), start); const on = st(row) === 'on';
       if (on && open == null) open = ts;
       else if (!on && open != null) { out.push({ start: open, end: ts }); open = null; }
     });

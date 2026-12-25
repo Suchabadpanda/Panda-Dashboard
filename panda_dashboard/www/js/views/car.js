@@ -213,6 +213,22 @@ HD.views = HD.views || {};
       ${extra ? `<p class="sub car-eta-note">${extra}</p>` : ''}`;
   }
 
+  // Cost of the session on the charger now: each finished hour at its own price (as in
+  // Recent charging), and what was added since at the current rate
+  function costSoFar(sess, rate) {
+    if (sess == null) return '–';
+    const now = HD.u.stateKwh(C().energy.totals.ev);
+    let left = sess; let cost = 0; let nowRate = rate;
+    if (history && history.hours.length && now != null) {
+      const began = now - sess;   // the charger's all-time counter when the session started
+      history.hours.forEach((x) => { const k = Math.min(x.kwh, x.state - began, left); if (k > 0) { cost += k * x.perKwh; left -= k; } });
+      // Just after the hour the last one may not be loaded yet: that energy is at its rate
+      if (nowTs() - history.pricedTo >= 3600e3) nowRate = HD.tariff.importRate(history.pricedTo);
+    }
+    cost += left * nowRate;
+    return `≈ ${gbp(cost)}<small> at ${pence(sess > 0.05 ? cost / sess : rate)}/kWh</small>`;
+  }
+
   // A guest's car on the charger (or one not recognised yet): only what the charger knows
   function guestHtml(ts) {
     const ev = C().ev; const checking = who() === 'checking';
@@ -223,7 +239,7 @@ HD.views = HD.views || {};
       <dl class="kv plan-kv">
         <div><dt>Power</dt><dd>${kw(live)}</dd></div>
         <div><dt>Added this session</dt><dd>${kwh(sess)}</dd></div>
-        <div><dt>Cost so far</dt><dd>${sess != null ? `≈ ${gbp(sess * rate)}` : '–'}<small> at ${pence(rate)}</small></dd></div>
+        <div><dt>Cost so far</dt><dd>${costSoFar(sess, rate)}</dd></div>
       </dl>
       <p class="sub">${checking ? `If your car hasn't reported being plugged in after 15 minutes of charging, this becomes a guest session.` : `Kept out of your car's charging and costs.`}</p>`;
   }
@@ -252,7 +268,7 @@ HD.views = HD.views || {};
           <div><dt>Power</dt><dd>${kw(live)}</dd></div>
           <div><dt>Added this session</dt><dd>${kwh(sess)}</dd></div>
           <div><dt>To ${pct(limit)}</dt><dd>${e.done ? 'Almost there' : `${dur(e.mins)} · about ${clock(e.at)}`}</dd></div>
-          <div><dt>Cost so far</dt><dd>${sess != null ? `≈ ${gbp(sess * rate)}` : '–'}<small> at ${pence(rate)}</small></dd></div>
+          <div><dt>Cost so far</dt><dd>${costSoFar(sess, rate)}</dd></div>
         </dl>`;
     }
     if (needKwh < 0.5) return `<h3 class="sub-head">Tonight's plan</h3>${priceStrip(ts, null)}<p class="sub">Already at its ${pct(limit)} limit. Nothing to charge tonight.</p>`;
@@ -376,6 +392,11 @@ HD.views = HD.views || {};
         else sessions.push({ guest: isGuest, start: r.start, end: r.start + 3600e3, kwh: k, cost, solar: sp.solar, maxRate: gridRate });
       }); return sessions; };
       const mine = group(false); const guests = group(true);
+      const hours = rows.filter((r) => r.state != null).map((r) => {
+        const sp = imp ? splitHour(r.change, imp.get(r.start), dis ? dis.get(r.start) : 0) : { battery: 0, grid: r.change };
+        return { kwh: r.change, state: r.state, perKwh: (sp.grid * HD.tariff.importRate(r.start + 1) + sp.battery * HD.tariff.tariffAt(r.start).offPeak) / r.change };
+      });
+      const lastHour = (h[id] || [])[(h[id] || []).length - 1];
       const inMonth = (list) => { const m = list.filter((x) => x.start >= month0.getTime()); return { kwh: m.reduce((t, x) => t + x.kwh, 0), cost: m.reduce((t, x) => t + x.cost, 0) }; };
       const oRows = (odo && o[odo.id]) || [];
       const ov = oRows.map((r) => r.state ?? r.max).filter((v) => v != null);
@@ -383,6 +404,7 @@ HD.views = HD.views || {};
       const miles = ov.length > 1 ? toMiles(ov[ov.length - 1] - ov[0], unit('odometer')) : null;
       history = {
         guestDays, monthGuest: inMonth(guests),
+        hours, pricedTo: lastHour ? lastHour.start + 3600e3 : ts,
         sessions: [...mine, ...guests].sort((a, b) => a.start - b.start).slice(-5).reverse(),
         month: { ...inMonth(mine), miles: days >= 7 ? miles : null, odoDays: days },
       };
