@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.167
+- Car page: guest charging sessions, recognised automatically and kept out of the car's own totals
+
 ## 0.3.166
 - Car page: ev.ignore leaves out times when someone else's car was on the charger
 
