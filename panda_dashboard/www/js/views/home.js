@@ -241,11 +241,28 @@ HD.views = HD.views || {};
           <svg class="car" viewBox="0 0 56 32" aria-hidden="true"><path d="M4 22v-5l6-2 7-8h20l9 8 6 2v5z"/><circle cx="15" cy="24" r="4"/><circle cx="42" cy="24" r="4"/></svg>
           <h4>${HD.car && HD.car.who() === 'guest' ? 'Guest car' : esc(HD.config.ev.name || 'Car')}</h4>
           <p>${evP > 0.1 ? `Charging ${kw(evP)}` : evState === 'not_connected' ? 'Not plugged in' : esc((evState || '').replace(/_/g, ' '))}</p>
-          <p class="sub">Last session ${kwh(S().num(HD.config.ev.session))}${HD.car && HD.car.who() !== 'guest' && HD.car.soc() != null ? ` · car ${pct(HD.car.soc())}` : ''}</p>
+          ${evCharge(evP)}
+          <p class="sub">${evP > 0.1 ? 'This' : 'Last'} session ${kwh(S().num(HD.config.ev.session))}${HD.car && HD.car.who() !== 'guest' && HD.car.soc() != null ? ` · car ${pct(HD.car.soc())}` : ''}</p>
         </div>
         </div>
       </div>
     </div>`;
+  }
+
+  // Our car's charge on the house view: a bar with the charge limit marked and, while
+  // charging, when it will be done (same estimate as the Car page). Nothing for a guest's car.
+  function evCharge(evP) {
+    const soc = HD.car && HD.car.who() !== 'guest' ? HD.car.soc() : null;
+    if (soc == null) return '';
+    const limit = HD.car.limit();
+    const e = evP > 0.1 && HD.car.who() !== 'checking' ? HD.car.eta(evP) : null;
+    const clock = (ts) => HD.u.fmt(ts, { hour: '2-digit', minute: '2-digit' });
+    let when = '';
+    if (e && e.done) when = `Almost at ${pct(e.limit)}`;
+    else if (e && e.stopAt) when = `Stops at ${clock(e.stopAt)},<br>at about ${pct(Math.floor(e.stopSoc))}`;
+    else if (e) when = `${e.limit >= 100 ? 'Full' : `At ${pct(e.limit)}`} around ${clock(e.at)}<br>in about ${dur(e.mins)}`;
+    return `<div class="soc-bar car" role="meter" aria-label="Car charge" aria-valuenow="${Math.round(soc)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc}%"></i>${limit && limit < 100 ? `<b style="left:${limit}%" title="Charge limit ${limit}%"></b>` : ''}</div>
+          ${when ? `<p class="sub ev-eta">${when}</p>` : ''}`;
   }
 
   function roomTemps() {

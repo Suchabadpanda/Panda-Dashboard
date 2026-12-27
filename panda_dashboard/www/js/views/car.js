@@ -631,10 +631,14 @@ HD.views = HD.views || {};
   // (Tesla Fleet straight after a restart reports the boot and frunk as "open", for one), so
   // none of its readings count as live — buttons still work, they go via the cloud.
   const heard = (src) => { const s = src.awake || src.asleep; return !s || !S().get(s) || S().available(s); };
+  // A charging car isn't asleep: the Bluetooth bridge can leave "asleep" unknown while its charge
+  // readings are live, so those still count (Tesla Fleet's lag by up to 10 minutes).
+  const CHARGE_KEYS = ['soc', 'range', 'limit', 'charging', 'chargerPower'];
+  const heardCharging = (src, key) => !src.awake && CHARGE_KEYS.includes(key) && src.charging && String(S().state(src.charging)).toLowerCase() === 'charging';
   function live(key) {
     for (const src of sources()) {
       const id = src[key]; if (!id) continue;
-      if (!id.startsWith('button.') && !heard(src)) continue;
+      if (!id.startsWith('button.') && !heard(src) && !heardCharging(src, key)) continue;
       // Buttons sit at 'unknown' until first pressed, which still means usable
       if (usable(id)) return { id, src: src.name };
     }
@@ -1154,7 +1158,8 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'), extraIds: () => [...Object.values(guestIds()), ...updateCands(), ...schedIds().filter((id) => S().get(id))] };
+  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'), limit: () => num('limit'),
+    eta: (liveKw) => chargeEta(nowTs(), num('soc'), num('limit'), liveKw), extraIds: () => [...Object.values(guestIds()), ...updateCands(), ...schedIds().filter((id) => S().get(id))] };
 
   function drawHistory() {
     const d = HD.data.daily; const box = document.getElementById('chart-ev');
