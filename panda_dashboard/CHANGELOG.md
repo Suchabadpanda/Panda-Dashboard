@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.170
+- Home car card: charge bar and time to full; live Bluetooth charge level while charging
+
 ## 0.3.169
 - Week page: annual leave in the calendar removes that day's work
 
