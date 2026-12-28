@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.171
+- Home car card: charge % inside the bar, like the battery card
+
 ## 0.3.170
 - Home car card: charge bar and time to full; live Bluetooth charge level while charging
 
