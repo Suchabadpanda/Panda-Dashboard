@@ -242,14 +242,14 @@ HD.views = HD.views || {};
           <h4>${HD.car && HD.car.who() === 'guest' ? 'Guest car' : esc(HD.config.ev.name || 'Car')}</h4>
           <p>${evP > 0.1 ? `Charging ${kw(evP)}` : evState === 'not_connected' ? 'Not plugged in' : esc((evState || '').replace(/_/g, ' '))}</p>
           ${evCharge(evP)}
-          <p class="sub">${evP > 0.1 ? 'This' : 'Last'} session ${kwh(S().num(HD.config.ev.session))}${HD.car && HD.car.who() !== 'guest' && HD.car.soc() != null ? ` · car ${pct(HD.car.soc())}` : ''}</p>
+          <p class="sub">${evP > 0.1 ? 'This' : 'Last'} session ${kwh(S().num(HD.config.ev.session))}</p>
         </div>
         </div>
       </div>
     </div>`;
   }
 
-  // Our car's charge on the house view: a bar with the charge limit marked and, while
+  // Our car's charge on the house view: a bar like the battery's, with the % inside and the charge limit marked, and, while
   // charging, when it will be done (same estimate as the Car page). Nothing for a guest's car.
   function evCharge(evP) {
     const soc = HD.car && HD.car.who() !== 'guest' ? HD.car.soc() : null;
@@ -261,7 +261,7 @@ HD.views = HD.views || {};
     if (e && e.done) when = `Almost at ${pct(e.limit)}`;
     else if (e && e.stopAt) when = `Stops at ${clock(e.stopAt)},<br>at about ${pct(Math.floor(e.stopSoc))}`;
     else if (e) when = `${e.limit >= 100 ? 'Full' : `At ${pct(e.limit)}`} around ${clock(e.at)}<br>in about ${dur(e.mins)}`;
-    return `<div class="soc-bar car" role="meter" aria-label="Car charge" aria-valuenow="${Math.round(soc)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc}%"></i>${limit && limit < 100 ? `<b style="left:${limit}%" title="Charge limit ${limit}%"></b>` : ''}</div>
+    return `<div class="ev-cell" role="meter" aria-label="Car charge" aria-valuenow="${Math.round(soc)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc}%"></i>${limit && limit < 100 ? `<b style="left:${limit}%" title="Charge limit ${limit}%"></b>` : ''}<span>${pct(soc)}</span></div>
           ${when ? `<p class="sub ev-eta">${when}</p>` : ''}`;
   }
 
