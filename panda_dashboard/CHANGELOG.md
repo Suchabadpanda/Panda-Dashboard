@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.172
+- Home car card: keep showing the last known charge when the car is asleep or away
+
 ## 0.3.171
 - Home car card: charge % inside the bar, like the battery card
 
