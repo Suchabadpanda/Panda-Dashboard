@@ -253,14 +253,16 @@ HD.views = HD.views || {};
   // charging, when it will be done (same estimate as the Car page). Nothing for a guest's car.
   function evCharge(evP) {
     const soc = HD.car && HD.car.who() !== 'guest' ? HD.car.soc() : null;
+    const staleAt = HD.car && HD.car.who() !== 'guest' ? HD.car.socStaleAt() : null;   // also asks for the last known one
     if (soc == null) return '';
     const limit = HD.car.limit();
-    const e = evP > 0.1 && HD.car.who() !== 'checking' ? HD.car.eta(evP) : null;
+    const e = evP > 0.1 && !staleAt && HD.car.who() !== 'checking' ? HD.car.eta(evP) : null;
     const clock = (ts) => HD.u.fmt(ts, { hour: '2-digit', minute: '2-digit' });
     let when = '';
     if (e && e.done) when = `Almost at ${pct(e.limit)}`;
     else if (e && e.stopAt) when = `Stops at ${clock(e.stopAt)},<br>at about ${pct(Math.floor(e.stopSoc))}`;
     else if (e) when = `${e.limit >= 100 ? 'Full' : `At ${pct(e.limit)}`} around ${clock(e.at)}<br>in about ${dur(e.mins)}`;
+    else if (staleAt) when = `Last known, ${HD.u.fmt(staleAt, Date.now() - staleAt < 6 * 864e5 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })} ${clock(staleAt)}`;
     return `<div class="ev-cell" role="meter" aria-label="Car charge" aria-valuenow="${Math.round(soc)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc}%"></i>${limit && limit < 100 ? `<b style="left:${limit}%" title="Charge limit ${limit}%"></b>` : ''}<span>${pct(soc)}</span></div>
           ${when ? `<p class="sub ev-eta">${when}</p>` : ''}`;
   }

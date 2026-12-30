@@ -680,8 +680,11 @@ HD.views = HD.views || {};
         });
       });
       lastKnown = out; lastKnownAt = Date.now();
-      if (HD.views.car && document.getElementById('car-card')) HD.views.car.update();
-    } catch (e) { console.warn('Last known car values unavailable', e); } finally { lastKnownBusy = false; }
+      HD.app.refresh();   // the Car page or the car card on Home
+    } catch (e) {
+      console.warn('Last known car values unavailable', e);
+      lastKnownAt = Date.now() - 9.5 * 60e3;   // try again in 30 s, not on every redraw
+    } finally { lastKnownBusy = false; }
   }
 
   // Live value from the first source that has one, else the newest last-known value
@@ -1158,7 +1161,11 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'), limit: () => num('limit'),
+  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'),
+    // When the charge level shown is an old reading (car asleep since a restart, or away): the
+    // time it's from, else null. Looks the old readings up when there's no live one.
+    socStaleAt: () => { const p = pick('soc'); if (!p || p.stale) loadLastKnown(); return p && p.stale ? p.at : null; },
+    limit: () => num('limit'),
     eta: (liveKw) => chargeEta(nowTs(), num('soc'), num('limit'), liveKw), extraIds: () => [...Object.values(guestIds()), ...updateCands(), ...schedIds().filter((id) => S().get(id))] };
 
   function drawHistory() {
