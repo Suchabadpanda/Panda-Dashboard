@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.178
+- Home: the front door is a small card at the top right of the house that opens a window with the picture, live view and recent rings; delete buttons back on the ring photos
+
 ## 0.3.177
 - Back-to-top button on every page; Home cards lift and light up instead of tilting; Home keeps updating when a time sensor is unavailable
 
