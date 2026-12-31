@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.177
+- Back-to-top button on every page; Home cards lift and light up instead of tilting; Home keeps updating when a time sensor is unavailable
+
 ## 0.3.176
 - Devices: lifetime use of each plug and appliance, from its own counter where it has one
 
