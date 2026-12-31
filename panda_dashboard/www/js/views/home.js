@@ -185,6 +185,7 @@ HD.views = HD.views || {};
     const pv = HD.data.pvNow() || 0;
     const load = S().num(e.loadPower);
     const bat = S().num(e.batteryPower) || 0;   // + charging
+    const batKw = kw(HD.data.batteryOut() ?? bat);   // after the inverter while discharging
     const grid = S().num(e.gridPower) || 0;     // + importing
     const soc = S().num(e.soc);
     const hpP = HD.heatpump.kw() || 0;
@@ -220,10 +221,10 @@ HD.views = HD.views || {};
         <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc')}>
           <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct(soc)}</span></div>
           <h4>Battery</h4>
-          ${nodeVal(bat > 0.05 ? 'Charging' : bat < -0.05 ? 'Supplying' : '', Math.abs(bat) > 0.05 ? kw(bat) : 'Idle')}
+          ${nodeVal(bat > 0.05 ? 'Charging' : bat < -0.05 ? 'Supplying' : '', Math.abs(bat) > 0.05 ? batKw : 'Idle')}
           <p class="sub">${soc != null ? `${(soc / 100 * cap).toFixed(1)} of ${cap.toFixed(1)} kWh` : ''}</p>
         </a>
-        ${flow('f-battery', -bat, kw(bat))}
+        ${flow('f-battery', -bat, batKw)}
         </div>
         <div class="link">
         <a class="node grid ${grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : ''}" ${open('energy', 'grid30')}>
