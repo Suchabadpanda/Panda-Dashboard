@@ -631,7 +631,8 @@ window.HD = window.HD || {};
     const start = Date.parse(msg.start_time);
     msg.statistic_ids.forEach((id) => {
       const pvn = (id.match(/pv([12])_accumulated_energy$/) || [])[1];
-      if (msg.period === 'hour' && USES[id]) res[id] = useRows(id, start, Date.parse(msg.end_time));
+      if (msg.period === 'month' && USES[id]) res[id] = [{ start: Date.parse(`${USES[id].from}T00:00:00`), change: 0 }];
+      else if (msg.period === 'hour' && USES[id]) res[id] = useRows(id, start, Date.parse(msg.end_time));
       else if (pvn) res[id] = pvRows(Number(pvn), start, msg.period);
       else if (/^sensor\.garage_(temperature|humidity)$/.test(id) && (msg.period === 'day' || (msg.period === 'hour' && start < DAY0 - 864e5))) res[id] = garageHistory(id, start, msg.period);
       else if (msg.period === '5minute') res[id] = fiveMinute(id);

@@ -149,7 +149,7 @@ panel. Animations stop on devices set to reduce motion.
 ## Smart plugs and appliances
 
 The first panel on Devices lists each plug and appliance with what it used and cost today, this
-week (from Monday), this month and this year, and its switch. **History**, or a tap on a name, opens
+week (from Monday), this month, this year and in its lifetime, and its switch. **History**, or a tap on a name, opens
 charts by the hour, day or month in kWh or £.
 
 ```js
@@ -166,6 +166,10 @@ devices: {
 - The kWh come from one counter: `energy`, else `total`, `month` or `today`. It has to have
   long-term statistics in Home Assistant, and figures start when those do. Counters that go back to
   zero each day or month are fine. If one misbehaves, set `energy` to another.
+- **Lifetime** is the device's own running total (`lifetime`, else `total`, else `energy`), so it
+  includes use from before Home Assistant knew it. That part has no dates, so it isn't priced, and
+  the cost says since when. Without such a counter, lifetime is everything recorded here.
+  `lifetime: false` always uses that.
 - An hour above `maxKw` (default 3.5) is taken as a counter glitch and left out.
 - Cost follows where the house's power came from in each hour, using `energy.totals` (`load`,
   `import`, `discharge`): the grid at that hour's rate, the battery at the cheap rate, solar free.

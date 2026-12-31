@@ -453,7 +453,7 @@ thead th { color: var(--muted); font-weight: 500; }
 .ap-panel > header { align-items: center; flex-wrap: nowrap; }
 .ap-open { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .ap-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; }
-.ap-row { display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(92px, 1fr)) 52px; align-items: center; gap: 8px 16px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.ap-row { display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(84px, 1fr)) minmax(128px, 1.3fr) 52px; align-items: center; gap: 8px 16px; padding: 10px 4px; border-top: 1px solid var(--line); }
 .ap-head { border-top: 0; padding-block: 0 6px; font-size: 12px; color: var(--muted); }
 .ap-row > div { display: grid; line-height: 1.25; }
 .ap-row > div i { display: none; font-style: normal; font-size: 12px; color: var(--muted); }
@@ -499,6 +499,8 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   .ap-row > div { grid-row: 2; }
   .ap-row > div i { display: block; }
   .ap-row > div b { font-size: 15px; }
+  /* Lifetime on a line of its own */
+  .ap-row > .ap-life { grid-row: 3; grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
   .ap-row > div b small { display: none; }
   .ap-row > div b:not(.none)::after { content: ' kWh'; font-size: 10px; font-weight: 400; color: var(--muted); }
   .ap-share button { grid-template-columns: minmax(96px, 1.3fr) 1fr minmax(70px, auto); }

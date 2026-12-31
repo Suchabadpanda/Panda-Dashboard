@@ -1,12 +1,14 @@
 /*
  * Smart plugs and appliances (Devices page): what each used and cost today, this week, this
- * month and this year, a switch for the ones on a plug, and a History dialog with charts.
+ * month, this year and in its lifetime, a switch for the ones on a plug, and a History dialog
+ * with charts.
  *
  * The list is config.devices.plugs, then config.devices.appliances (things that report their
  * own energy but aren't on a plug): { name, icon,
  *   switch | switchSelect, power, confirm, guard,   // as before; none needed for an appliance
  *   energy,        // kWh counter to follow; default: total, else month, else today
  *   total, month, today,
+ *   lifetime,      // counter that never goes back to zero (default: total, else energy; false: none)
  *   maxKw }        // most it can draw (default 3.5): an hour above it is a counter glitch, left out
  *
  * Use comes from Home Assistant's long-term statistics, by the hour, so it goes back as far
@@ -16,6 +18,10 @@
  * grid at that hour's rate, from the battery at the cheap rate it was charged at, and from
  * solar free. Pricing a computer at the day rate would be far too much when the battery ran
  * the house. Without the house's own totals for an hour it's all grid.
+ *
+ * Lifetime is the device's own counter where it has one that has seen more than Home Assistant
+ * has, such as a washing machine used for years before it was added. That earlier use has no
+ * dates, so it isn't priced: the cost says since when. Otherwise it's all that's recorded.
  *
  * Days more than RECENT days ago are worked out once and kept in this browser.
  */
@@ -31,9 +37,11 @@ window.HD = window.HD || {};
 
   const list = () => {
     const d = HD.config.devices || {};
-    return [...(d.plugs || []), ...(d.appliances || [])].map((p, i) => ({ ...p, key: `a${i}`, id: p.energy || p.total || p.month || p.today || null, sw: p.switch || p.switchSelect || null }));
+    return [...(d.plugs || []), ...(d.appliances || [])].map((p, i) => ({ ...p, key: `a${i}`, id: p.energy || p.total || p.month || p.today || null, sw: p.switch || p.switchSelect || null,
+      life: p.lifetime === false ? null : p.lifetime || p.total || (p.energy && ![p.month, p.today].includes(p.energy) ? p.energy : null) }));
   };
-  const extraIds = () => list().map((p) => p.id).filter(Boolean);
+  const extraIds = () => [...new Set(list().flatMap((p) => [p.id, p.life]).filter(Boolean))];
+  const statIds = () => list().map((p) => p.id).filter(Boolean);
 
   const midnight = (ts) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const addDays = (ts, n) => { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime(); };
@@ -56,7 +64,7 @@ window.HD = window.HD || {};
   // ── Working it out ──
   // days: id → { 'YYYY-MM-DD': [kWh, £] } · hours: id → { hour start: [kWh, £] } for today
   let days = {}; let hours = {}; let first = {};
-  let loadedAt = 0; let recentDay = 0; let full = false; let busy = null; let builtFor = '';
+  let loadedAt = 0; let recentDay = 0; let full = false; let kept = null; let busy = null; let builtFor = '';
 
   // Rows of hourly statistics → kWh and £ added to the days they're in
   function addRows(res, from, to) {
@@ -94,46 +102,53 @@ window.HD = window.HD || {};
   }
   async function ask(from, to) {
     const t = (HD.config.energy || {}).totals || {};
-    const ids = [...new Set([...extraIds(), t.load, t.import, t.discharge].filter(Boolean))];
+    const ids = [...new Set([...statIds(), t.load, t.import, t.discharge].filter(Boolean))];
     addRows(await HD.ha.stats(ids, from, Math.min(to, HD.u.now()), 'hour', ['change', 'state']), from, to);
   }
 
   // Older days are kept in this browser, for the rates and list they were worked out with
-  const stamp = () => JSON.stringify(['v1', HD.config.tariffs, list().map((p) => [p.id, p.maxKw])]);
+  const stamp = () => JSON.stringify(['v2', HD.config.tariffs, list().map((p) => [p.id, p.maxKw])]);
   const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-  function restore(from, to) {
+  // Puts back what was kept; returns the day it goes up to, or null
+  function restore() {
     try {
       const k = JSON.parse(localStorage.getItem(KEEP) || 'null');
-      if (!k || k.for !== builtFor || k.from > from || k.to < to) return false;
+      if (!k || k.for !== builtFor) return null;
       days = k.days; first = k.first || {};
-      return true;
-    } catch (e) { return false; }
+      return k.to;
+    } catch (e) { return null; }
   }
-  function save(from, to) {
+  // The day the earliest of these counters was first recorded
+  async function beginning(now) {
+    const rows = Object.values(await HD.ha.stats(statIds(), Date.UTC(2015, 0, 1), now, 'month', ['change'], 0)).flat();
+    return rows.length ? midnight(Math.min(...rows.map((r) => r.start))) : now;
+  }
+  function save(to) {
     const old = {}; const last = dayKey(to);
     Object.entries(days).forEach(([id, d]) => { old[id] = Object.fromEntries(Object.entries(d).filter(([k]) => k < last).map(([k, v]) => [k, [+v[0].toFixed(3), +v[1].toFixed(4)]])); });
-    try { localStorage.setItem(KEEP, JSON.stringify({ for: builtFor, from, to, days: old, first })); } catch (e) { /* storage blocked or full */ }
+    try { localStorage.setItem(KEEP, JSON.stringify({ for: builtFor, to, days: old, first })); } catch (e) { /* storage blocked or full */ }
   }
 
-  // The last RECENT days first (enough for today, the week and the month), then back to a
-  // year ago if this browser doesn't have those days yet
+  // The last RECENT days first (enough for today, the week and the month), then back to when
+  // recording began, or to the days this browser has already
   function load() {
     if (busy) return busy;
-    if (!extraIds().length || !['live', 'demo'].includes(S().mode)) return Promise.resolve();
+    if (!statIds().length || !['live', 'demo'].includes(S().mode)) return Promise.resolve();
     const now = HD.u.now(); const today = midnight(now); const sig = hash(stamp());
     if (sig === builtFor && recentDay === today && Date.now() - loadedAt < 5 * 60e3) return Promise.resolve();
     busy = (async () => {
-      const recent = addDays(today, -RECENT); const oldest = Math.min(monthStart(now, 11), starts(now).year);
+      const recent = addDays(today, -RECENT);
       try {
         if (sig !== builtFor || recentDay !== today) {
-          builtFor = sig; days = {}; hours = {}; first = {}; full = restore(oldest, recent);
+          builtFor = sig; days = {}; hours = {}; first = {}; kept = restore(); full = kept != null && kept >= recent;
           await ask(recent, addDays(today, 1));
           recentDay = today;
         } else await ask(addDays(today, -1), addDays(today, 1));
         loadedAt = Date.now(); changed();
         if (!full) {
+          const oldest = kept ?? await beginning(now);
           for (let to = recent; to > oldest;) { const from = Math.max(oldest, addDays(to, -CHUNK)); await ask(from, to); to = from; }
-          full = true; save(oldest, recent); changed();
+          full = true; kept = recent; save(recent); changed();
         }
       } catch (e) { loadedAt = Date.now() - 4 * 60e3; console.warn('Appliance use unavailable', e); }   // try again in a minute
     })().finally(() => { busy = null; });
@@ -150,9 +165,23 @@ window.HD = window.HD || {};
     return any ? o : null;
   }
 
+  // Lifetime: { v: [kWh, £], since: when the £ starts, if the kWh go back further }
+  function lifetime(p) {
+    const got = p.id ? sum(p.id, 0) : null; const own = p.life ? HD.u.stateKwh(p.life) : null;
+    if (own == null || (got && own - got[0] < Math.max(0.5, got[0] * 0.02))) return got && { v: got, since: null };
+    return { v: [own, got ? got[1] : 0], since: got ? first[p.id] : null, before: own - (got ? got[0] : 0) };
+  }
+
   // ── The panel ──
   const num = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-GB') : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
   const figure = (v, wait) => (v ? `<b>${num(v[0])}<small> kWh</small></b><span>${gbp(v[1])}</span>` : `<b class="none">${wait ? '…' : '–'}</b><span></span>`);
+  const since1 = (t) => HD.u.fmt(t, { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date(HD.u.now()).getFullYear() ? {} : { year: 'numeric' }) });
+  function lifeCell(p) {
+    const l = full && lifetime(p);
+    if (!l) return `<div role="cell" class="ap-life"><i>Lifetime</i>${p.id ? figure(null, !full) : '<b class="none">–</b><span></span>'}</div>`;
+    const tip = l.since ? `${num(l.before)} kWh was used before Home Assistant began recording on ${since1(l.since)}, so it isn't in the cost` : first[p.id] ? `Recorded since ${since1(first[p.id])}` : '';
+    return `<div role="cell" class="ap-life" title="${esc(tip)}"><i>Lifetime</i><b>${num(l.v[0])}<small> kWh</small></b><span>${l.since ? `${gbp(l.v[1])} since ${since1(l.since)}` : gbp(l.v[1])}</span></div>`;
+  }
   function rowHtml(p) {
     const st = starts(HD.u.now());
     const on = p.sw ? S().state(p.sw) === 'on' : null; const w = p.power ? S().num(p.power) : null;
@@ -166,9 +195,15 @@ window.HD = window.HD || {};
     const cell = (label, from, wait) => `<div role="cell" ${label === 'Year' && since ? `title="${since}"` : ''}><i>${label}</i>${p.id ? figure(sum(p.id, from), wait) : '<b class="none">–</b><span></span>'}</div>`;
     return `<li class="ap-row ${on ? 'on' : ''}" role="row">
       <button class="ap-name" data-ap-history="${p.key}" ${p.id ? '' : 'disabled'} aria-label="${esc(`${p.name}: history`)}">${icon(p.icon || 'plug')}<span><strong>${esc(p.name)}</strong><small>${now}</small></span></button>
-      ${cell('Today', st.today, !loadedAt)}${cell('Week', st.week, !loadedAt)}${cell('Month', st.month, !loadedAt)}${cell('Year', st.year, !full)}
+      ${cell('Today', st.today, !loadedAt)}${cell('Week', st.week, !loadedAt)}${cell('Month', st.month, !loadedAt)}${cell('Year', st.year, !full)}${lifeCell(p)}
       ${p.sw ? `<button class="ap-switch ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(p.name)}" data-toggle="${esc(p.sw)}"${ask1} ${S().available(p.sw) ? '' : 'disabled'}><i></i></button>` : '<span class="ap-switch none"></span>'}
     </li>`;
+  }
+  function lifeTotal(all) {
+    const ls = full ? all.map(lifetime).filter(Boolean) : [];
+    if (!ls.length) return `<div role="cell" class="ap-life"><i>Lifetime</i>${figure(null, !full)}</div>`;
+    const v = ls.reduce((a, l) => [a[0] + l.v[0], a[1] + l.v[1]], [0, 0]);
+    return `<div role="cell" class="ap-life"><i>Lifetime</i><b>${num(v[0])}<small> kWh</small></b><span>${gbp(v[1])}${ls.some((l) => l.since) ? ' recorded' : ''}</span></div>`;
   }
   function html() {
     const all = list(); if (!all.length) return '';
@@ -177,12 +212,12 @@ window.HD = window.HD || {};
     return `<section class="panel wide ap-panel">
       <header><h2>Plugs and appliances</h2><button class="btn ghost ap-open" data-ap-history="all">${icon('chart')}History</button></header>
       <ul class="ap-list" role="table" aria-label="Electricity used by each">
-        <li class="ap-row ap-head" role="row"><span></span><span>Today</span><span>This week</span><span>This month</span><span>This year</span><span></span></li>
+        <li class="ap-row ap-head" role="row"><span></span><span>Today</span><span>This week</span><span>This month</span><span>This year</span><span>Lifetime</span><span></span></li>
         ${all.map(rowHtml).join('')}
         ${ids.length > 1 ? `<li class="ap-row ap-total" role="row"><span class="ap-name"><span><strong>All of these</strong></span></span>
-          ${[['Today', st.today], ['Week', st.week], ['Month', st.month], ['Year', st.year]].map(([l, f]) => `<div role="cell"><i>${l}</i>${figure(tot(f), l === 'Year' ? !full : !loadedAt)}</div>`).join('')}<span class="ap-switch none"></span></li>` : ''}
+          ${[['Today', st.today], ['Week', st.week], ['Month', st.month], ['Year', st.year]].map(([l, f]) => `<div role="cell"><i>${l}</i>${figure(tot(f), l === 'Year' ? !full : !loadedAt)}</div>`).join('')}${lifeTotal(all)}<span class="ap-switch none"></span></li>` : ''}
       </ul>
-      <p class="note">Tap a name for its history. Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.</p>
+      <p class="note">Tap a name for its history. Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.${full && all.some((p) => (lifetime(p) || {}).since) ? ' Lifetime is the device’s own counter; use from before it was recorded here has no cost.' : ''}</p>
     </section>`;
   }
 
@@ -214,11 +249,13 @@ window.HD = window.HD || {};
     const biggest = Math.max(...all.map((p) => total([p], u)), 1e-9);
     const f = chosen.length === 1 ? first[chosen[0].id] : null;
     const missing = span === 'months' && !full ? 'Still working out the older months…' : f != null && span !== 'today' && f > (span === 'days' ? addDays(midnight(HD.u.now()), -30) : monthStart(HD.u.now(), 11)) + DAY ? `Recorded since ${HD.u.fmt(f, { day: 'numeric', month: 'long', year: 'numeric' })}.` : '';
+    const life = chosen.length === 1 && full ? lifetime(chosen[0]) : null;
+    const lifeNote = life ? `Lifetime: ${num(life.v[0])} kWh${life.since ? `, of which ${num(life.before)} before recording began` : ''}.` : '';
     HD.u.setHTML(dialog, `<header><h3>${icon('chart')}${esc(who === 'all' ? 'Plugs and appliances' : (chosen[0] || {}).name || '')}</h3><button class="btn ghost" data-ap-close>Close</button></header>
       <div class="ap-controls">${seg('span', SPANS, span)}${seg('unit', { kwh: 'kWh', cost: '£' }, unit)}</div>
       <p class="ap-sum"><b>${num(kwh)} kWh</b> <span>${gbp(cost)}</span><small>${{ today: 'today so far', days: 'last 30 days and today', months: 'last 12 months' }[span]}</small></p>
       <div class="chart-box" id="ap-chart"></div>
-      ${missing ? `<p class="note">${missing}</p>` : ''}
+      ${missing || lifeNote ? `<p class="note">${[missing, lifeNote].filter(Boolean).join(' ')}</p>` : ''}
       <ul class="ap-share">${[{ key: 'all', name: 'All of these', v: total(all, u), c: 'var(--muted)' }, ...all.map((p, i) => ({ key: p.key, name: p.name, v: total([p], u), c: COLORS[i % COLORS.length], bar: true })).sort((a, b) => b.v - a.v)]
         .map((x) => `<li><button data-ap-who="${x.key}" class="${who === x.key ? 'on' : ''}" aria-pressed="${who === x.key}" style="--tone:${x.c}"><span>${esc(x.name)}</span><i>${x.bar ? `<b style="width:${Math.max(0, (x.v / biggest) * 100).toFixed(1)}%"></b>` : ''}</i><em>${show(x.v)}</em></button></li>`).join('')}</ul>`);
     const box = dialog.querySelector('#ap-chart'); const key = [who, span, unit, version].join('|');
@@ -253,5 +290,5 @@ window.HD = window.HD || {};
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ap-history]'); if (b) open(b.dataset.apHistory); });
 
-  HD.appliances = { html, load, extraIds, housePrice, sum, list };
+  HD.appliances = { html, load, extraIds, housePrice, sum, lifetime, list };
 })();
