@@ -69,7 +69,9 @@ Updates never overwrite files in this folder.
 
 ## Doorbell: recent rings
 
-The front door card shows the last few rings when Home Assistant saves a picture on each one.
+The front door card sits at the top right of the house on Home: the latest picture, the last ring
+and the battery. Tap it for a window with the full picture, the mode, live view, a new picture and
+the last few rings. The rings show when Home Assistant saves a picture on each one.
 Add this automation (Settings → Automations → ⋮ → Edit in YAML). The card reads the
 `doorbell` media folder unless `doorbell.snapshots` in config.js names another (false turns it off):
 

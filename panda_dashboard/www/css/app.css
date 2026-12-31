@@ -685,7 +685,7 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   .side { justify-content: flex-start; gap: 10px; }
   .link { flex-direction: column; align-items: stretch; }
   .node, .link > .node { width: 100%; }
-  .garage { width: 100%; margin-bottom: 0; }
+  .garage, .node.door { width: 100%; margin-bottom: 0; }
   .flow:not(.f-solar) { display: none; }
   .panel-grid, .panel-grid.climate, .panel-grid.devices { grid-template-columns: 1fr; }
     .now { grid-template-columns: 1fr; }
@@ -909,21 +909,44 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 }
 
 /* ── Doorbell ── */
-.doorbell.ringing { box-shadow: inset 4px 0 0 var(--warning); }
-.door-pic { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; background: var(--room); cursor: pointer; aspect-ratio: 4 / 3; margin: 6px 0 10px; }
-.door-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.door-pic .no-pic { display: grid; place-items: center; height: 100%; color: var(--faint); font-size: 13px; }
-.door-pic .live-chip { position: absolute; right: 8px; bottom: 8px; display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in oklab, var(--bg) 80%, transparent); color: var(--ink); }
-.door-pic .live-chip .ic { width: 14px; height: 14px; }
-.door-media { position: relative; }
-.door-media .pic-age { position: absolute; left: 8px; bottom: 18px; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in oklab, var(--bg) 80%, transparent); color: var(--ink); pointer-events: none; }
-.door-media .pic-refresh { position: absolute; right: 8px; top: 14px; width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px; line-height: 1; background: color-mix(in oklab, var(--bg) 80%, transparent); color: var(--ink); }
-.door-media .pic-refresh:disabled { cursor: progress; opacity: .8; }
-.door-media .pic-refresh:hover:not(:disabled) { background: var(--bg); }
-.door-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
+/* Front door: a card at the top right of the house, level with the garage, that opens a window */
+.node.door { align-self: flex-end; margin-bottom: auto; font: inherit; text-align: left; cursor: pointer; }
+.node.door .node-head { margin-bottom: 8px; }
+.door-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--room); }
+.door-thumb img, .door-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.door-thumb .no-pic, .door-pic .no-pic { display: grid; place-items: center; height: 100%; color: var(--faint); font-size: 12px; }
+.node.door > p.sub { min-height: 0; }
+.node.door p.sub.warn { color: var(--warning); }
+.node.door.ringing { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning), 0 0 22px -4px var(--warning); }
+.node.door.ringing .node-val { color: var(--warning); }
+
+.door-view { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--ink); padding: 16px; width: min(94vw, 860px); max-height: 92vh; overflow: auto; }
+.door-view::backdrop { background: rgb(0 0 0 / .6); }
+.door-view header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.door-view h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.door-view h4 { margin: 16px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.door-view .btn { margin-top: 0; }
+.door-main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(200px, 1fr); gap: 14px; }
+.door-media { position: relative; align-self: start; }
+.door-pic { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; background: var(--room); cursor: pointer; aspect-ratio: 4 / 3; }
+.door-media .pic-age { position: absolute; left: 10px; bottom: 10px; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in oklab, var(--bg) 80%, transparent); color: var(--ink); pointer-events: none; }
+.door-side { display: flex; flex-direction: column; gap: 12px; }
+.door-facts { display: grid; gap: 8px; margin: 0; }
+.door-facts > div { padding: 10px 14px; border-radius: var(--r-md); background: var(--room); }
 .door-facts dt { font-size: 12px; color: var(--muted); }
-.door-facts dd { margin: 0; font: 600 15px/1.3 var(--font-num); }
+.door-facts dd { margin: 0; font: 600 20px/1.25 var(--font-num); }
 .door-facts dd.warn { color: var(--warning); }
+.door-facts dd small { display: block; font: 400 12px/1.4 var(--font); color: var(--muted); }
+.door-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.door-view p.sub { margin: 0; font-size: 13px; color: var(--muted); }
+.door-view p.sub:empty { display: none; }
+.door-view .ring-strip { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; margin-top: 8px; padding-top: 0; border-top: 0; }
+@media (max-width: 640px) {
+  .door-main { grid-template-columns: minmax(0, 1fr); }
+  .door-facts { grid-template-columns: 1fr 1fr; }
+  .door-facts > div:last-child { grid-column: 1 / -1; }
+  .door-view .ring-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .doorbell-alert { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-left, 0px)); background: rgba(5, 10, 16, .72); }
 .ring-card { background: var(--panel); border: 2px solid var(--warning); border-radius: var(--r-lg); padding: 20px; width: min(520px, 100%); display: grid; gap: 10px; }
 .ring-title { display: flex; gap: 10px; align-items: center; font: 600 24px/1.2 var(--font-num); }
@@ -954,7 +977,6 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .tariff-actions { display: flex; gap: 8px; margin: 8px 0 4px; }
 .tariff-actions .btn { margin-top: 0; }
 .settings { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px; width: min(760px, calc(100vw - 32px)); }
-.door-facts dd small { display: block; font: 400 12px/1.3 var(--font); color: var(--muted); }
 .live-snap { width: 100%; border-radius: var(--r-md); display: block; aspect-ratio: 4 / 3; object-fit: cover; background: #000; }
 .chip.appliance.on { background: var(--s-load); border-color: var(--s-load); color: #fff; }
 .chip.chip-trv { gap: 4px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
@@ -1388,7 +1410,6 @@ body { font-variant-numeric: tabular-nums; }
 .bat-facts dd { font: 600 17px/1.25 var(--font-num); white-space: nowrap; text-align: left; margin: 0; }
 .bat-facts dt { font-size: 12px; color: var(--muted); text-align: left; }
 .bat-facts dd small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.door-facts .wide { grid-column: 1 / -1; }
 .live-body .sub .btn { margin-left: 8px; padding: 4px 10px; }
 
 /* ── Vacuum: how to clean (22 Oct) ── */
@@ -1749,68 +1770,36 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .car-sched-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; }
 
 /* ── Look refresh (19 Nov) ── */
-/* Home: the front door sits under the house, picture left */
-#door:not(:empty) { margin-top: 16px; }
-@media (min-width: 821px) {
-  /* Picture left at a fixed size (16:9, at most 560 px wide); facts as rows beside it, sharing its height; rings under them as fixed 140 px thumbnails (they used to stretch to fill the row) */
-  #door .doorbell { display: grid; grid-template-columns: minmax(0, 560px) minmax(240px, 1fr); grid-template-rows: auto 1fr auto; column-gap: 18px; }
-  #door .doorbell > h2 { grid-column: 1 / -1; }
-  #door .door-media { grid-row: 2 / 4; align-self: start; }
-  #door .door-pic { margin: 6px 0 0; aspect-ratio: 16 / 9; max-height: 315px; }
-  #door .door-facts { grid-column: 2; grid-row: 2; align-self: stretch; margin-top: 6px; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 8px; }
-  #door .door-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-radius: var(--r-md); background: var(--room); }
-  #door .door-facts .wide { grid-column: auto; }
-  #door .door-facts dt { font-size: 14px; }
-  #door .door-facts dd { font-size: 22px; line-height: 1.15; text-align: right; }
-  #door .door-facts dd small { font-size: 12px; margin-top: 2px; }
-  #door .ring-strip { grid-column: 2; grid-row: 3; grid-template-columns: repeat(auto-fill, 140px); justify-content: start; margin-top: 10px; padding-top: 0; border-top: 0; }
-}
-/* Narrow card (e.g. dashboard on half a 4K screen): too little room beside the picture for the rings, so they go in a row under the picture and facts */
-#door { container-type: inline-size; }
-@media (min-width: 821px) {
-  @container (max-width: 1190px) {
-    #door .doorbell { grid-template-rows: auto auto auto; }
-    #door .door-media { grid-row: 2; }
-    #door .ring-strip { grid-column: 1 / -1; grid-row: 3; margin-top: 12px; }
-  }
-}
-/* One column (tablet, phone): the front door stays last, after the side cards, as before */
-@media (max-width: 1100px) {
-  .home-main { display: contents; }
-  #door { order: 1; }
-  #door:not(:empty) { margin-top: 0; }
-}
-
 /* Cards that open a page: a small arrow. Under the pointer they lift a little, light up
    round the edge, and a gleam crosses them once */
-a.node { display: block; position: relative; overflow: hidden; color: inherit; text-decoration: none; transition: transform .25s ease, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
+:is(a, button).node { display: block; position: relative; overflow: hidden; color: inherit; text-decoration: none; transition: transform .25s ease, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
 .now-block:has(> h2 .card-link) { position: relative; transition: transform .25s ease, box-shadow .25s; }
 .card-link { color: inherit; text-decoration: none; }
 .card-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
 .card-link:focus-visible { outline: none; } .card-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .now-block [title]:not(.card-link), .now-block .net-tip { position: relative; z-index: 1; }
-a.node::after, .card-link::before {
+:is(a, button).node::after, .card-link::before {
   content: ''; position: absolute; bottom: 14px; right: 12px; width: 6px; height: 6px; border: solid var(--faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg);
 }
 .card-link::before { top: 23px; bottom: auto; right: 18px; }
 .slots .card-link::before { display: none; }
-a.node:active, .now-block:has(> h2 .card-link:active) { transform: scale(.97); }
+:is(a, button).node:active, .now-block:has(> h2 .card-link:active) { transform: scale(.97); }
 @media (hover: hover) {
-  a.node:hover, a.roof-solar:hover { border-color: var(--accent); }
+  :is(a, button).node:hover, a.roof-solar:hover { border-color: var(--accent); }
   a.roof-solar:hover { background: color-mix(in oklab, var(--accent) 12%, transparent); }
-  a.node:hover, .now-block:has(> h2 .card-link):hover {
+  :is(a, button).node:hover, .now-block:has(> h2 .card-link):hover {
     transform: translateY(-3px);
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent), 0 0 22px -4px color-mix(in oklab, var(--accent) 45%, transparent), 0 14px 24px -16px rgb(0 0 0 / .6);
   }
-  a.node::before {
+  :is(a, button).node::before {
     content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
     background: linear-gradient(105deg, transparent 25%, color-mix(in oklab, var(--accent) 22%, transparent) 50%, transparent 75%);
   }
-  a.node:hover::before { transform: translateX(110%); transition: transform .8s ease-out; }
-  a.node:hover::after { transform: translateX(3px) rotate(45deg); }
-  .card-link::before, a.node::after { transition: transform .25s ease, border-color .25s; }
+  :is(a, button).node:hover::before { transform: translateX(110%); transition: transform .8s ease-out; }
+  :is(a, button).node:hover::after { transform: translateX(3px) rotate(45deg); }
+  .card-link::before, :is(a, button).node::after { transition: transform .25s ease, border-color .25s; }
   .now-block:hover .card-link::before { transform: translateX(3px) rotate(45deg); }
-  a.node:hover::after, .now-block:hover .card-link::before { border-color: var(--accent); }
+  :is(a, button).node:hover::after, .now-block:hover .card-link::before { border-color: var(--accent); }
 }
 /* The panel a card led to */
 .panel.arrived { animation: arrived 1.8s ease-out; }

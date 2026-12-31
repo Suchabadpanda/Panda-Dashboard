@@ -1,6 +1,7 @@
 /*
  * Doorbell (Eufy via the eufy_security integration):
- *  - front-door card with the latest picture, last ring, battery and mode
+ *  - a small card beside the house on Home (latest picture, last ring, battery) that opens a
+ *    window with the full picture, mode, live view and the recent rings
  *  - full-screen alert when someone rings, on whichever view is open
  *  - live view on tap: straight from the go2rtc add-on (MSE over a WebSocket, about a
  *    second behind), falling back to Home Assistant's own HLS stream if go2rtc isn't there
@@ -43,10 +44,26 @@ window.HD = window.HD || {};
     const camFirst = camUrl && (!evtUrl || camAt >= eventAt);
     return {
       main: camFirst ? camUrl : evtUrl || camUrl, fallback: camFirst ? evtUrl : null,
-      at: camFirst ? camAt : eventAt || null,
+      at: camFirst ? camAt : eventAt || null, fallbackAt: camFirst ? eventAt || null : null,
     };
   }
   const pictureUrl = () => pictures().main;
+  // On the card and in its window: the first of the two that loads, else the newest ring
+  // picture. One that failed is left out for five minutes, so a redraw doesn't keep asking for it.
+  const failed = new Map();   // url → when
+  function picture() {
+    const p = pictures();
+    const ok = (u) => u && !(Date.now() - failed.get(u) < 300e3);
+    if (ok(p.main)) return { url: p.main, at: p.at };
+    if (ok(p.fallback)) return { url: p.fallback, at: p.fallbackAt };
+    return rings[0] && ok(rings[0].url) ? { url: rings[0].url, at: rings[0].at } : null;
+  }
+  document.addEventListener('error', (ev) => {   // image errors don't bubble; capture sees them
+    const el = ev.target;
+    if (!el.matches || !el.matches('img[data-door-img]')) return;
+    failed.set(el.getAttribute('src'), Date.now()); HD.app.refresh();
+  }, true);
+  const doorImg = (pic, alt) => (pic ? `<img data-door-img src="${esc(pic.url)}" alt="${esc(alt)}">` : '<span class="no-pic">No picture yet</span>');
   const imgTag = (cls, alt) => {
     const p = pictures(); if (!p.main) return '';
     const fb = p.fallback ? ` onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(p.fallback)}'}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'no-pic',textContent:'No picture yet'}))}"`
@@ -97,13 +114,14 @@ window.HD = window.HD || {};
 
   // "Refresh" on the card: wake the doorbell just long enough to take a picture
   let refreshing = false;
+  let note = '';   // why the last try didn't work, shown in the window (a toast would be behind it)
   async function refreshPicture() {
     if (refreshing || S().mode !== 'live') return;
-    refreshing = true; HD.store.emit(null);
+    refreshing = true; note = ''; HD.store.emit(null);
     try {
       if (await wake(45000)) await grabFrame();
-      else HD.app.toast("The doorbell didn't wake up in time. Try again.");
-    } catch (e) { HD.app.toast(`Couldn't refresh the picture (${e.message})`); }
+      else note = "The doorbell didn't wake up in time. Try again.";
+    } catch (e) { note = `Couldn't take a new picture (${e.message})`; }
     if (!document.getElementById('doorbell-live').open) stopP2P();
     refreshing = false; HD.store.emit(null);
   }
@@ -164,7 +182,7 @@ window.HD = window.HD || {};
   function estimateText() {
     const e = batteryEstimate(); if (!e) return '';
     const d = e.days;
-    const left = d >= 60 ? `${Math.round(d / 30)} months` : d >= 14 ? `${Math.round(d / 7)} weeks` : `${Math.max(0, Math.round(d))} days`;
+    const left = d >= 60 ? `${Math.round(d / 30)} months` : d >= 14 ? `${Math.round(d / 7)} weeks` : Math.round(d) === 1 ? '1 day' : `${Math.max(0, Math.round(d))} days`;
     return `≈ ${left} left`;
   }
 
@@ -251,31 +269,66 @@ window.HD = window.HD || {};
     dlg.showModal();
   }
 
+  // The last ring: from history, else the newest ring picture
+  const lastRing = () => last.ring || (rings[0] && rings[0].at) || null;
+  const isRinging = () => S().state(cfg().ringing) === 'on';
+  const isLow = (bat) => bat != null && bat < (cfg().lowBattery || 20);
+
+  // Beside the house on Home, like the heat pump and the car
   function cardHtml() {
     if (!enabled()) return '';
-    const c = cfg();
-    const pic = pictureUrl();
-    const bat = S().num(c.battery);
-    const low = bat != null && bat < (c.lowBattery || 20);
-    const ringing = S().state(c.ringing) === 'on';
+    const c = cfg(); const name = c.name || 'Front door';
+    const bat = S().num(c.battery); const ring = isRinging();
+    return `<button type="button" class="node door ${ring ? 'ringing' : ''}" data-door aria-haspopup="dialog" title="Open ${esc(name)}">
+          <span class="node-head">${icon('door')}<h4>${esc(name)}</h4></span>
+          <span class="door-thumb">${doorImg(picture(), '')}</span>
+          ${ring ? '<p class="node-val"><small>Now</small>Ringing</p>' : `<p class="node-val"><small>Last ring</small>${lastRing() ? since(lastRing()) : '–'}</p>`}
+          <p class="sub ${isLow(bat) ? 'warn' : ''}">Battery ${bat == null ? '–' : `${Math.round(bat)}%`}${S().state(c.charging) === 'Charging' ? ' · charging' : ''}</p>
+        </button>`;
+  }
+
+  // ── The window the card opens ──
+  function windowHtml() {
+    const c = cfg(); const name = c.name || 'Front door';
+    const pic = picture(); const bat = S().num(c.battery); const ringAt = lastRing();
+    const age = refreshing ? 'Waking the doorbell…' : pic && pic.at ? since(pic.at) : '';
     return `
-      <section class="now-block doorbell ${ringing ? 'ringing' : ''}">
-        <h2>${esc(c.name || 'Front door')}</h2>
+      <header><h3>${icon('door')}${esc(name)}</h3><button type="button" class="btn ghost" data-door-close>Close</button></header>
+      <div class="door-main">
         <div class="door-media">
-          <button class="door-pic" data-doorbell-live aria-label="Open live view of the ${esc(c.name || 'front door')}">
-            ${pic ? imgTag('', 'Latest picture from the doorbell') : '<span class="no-pic">No picture yet</span>'}
-            <span class="live-chip">${icon('tv')}Live view</span>
-          </button>
-          ${pictures().at ? `<span class="pic-age">${refreshing ? 'Waking the doorbell…' : since(pictures().at, '')}</span>` : refreshing ? '<span class="pic-age">Waking the doorbell…</span>' : ''}
-          ${S().mode === 'live' && c.streamService ? `<button class="pic-refresh" data-doorbell-refresh ${refreshing ? 'disabled aria-busy="true"' : ''} aria-label="Take a new picture" title="Take a new picture (wakes the doorbell for a few seconds)">${refreshing ? '…' : '↻'}</button>` : ''}
+          <button type="button" class="door-pic" data-doorbell-live aria-label="Open live view of the ${esc(name.toLowerCase())}">${doorImg(pic, 'Latest picture from the doorbell')}</button>
+          ${age ? `<span class="pic-age">${age}</span>` : ''}
         </div>
-        <dl class="door-facts">
-          <div><dt>Last ring</dt><dd>${ringing ? 'Ringing now' : since(last.ring, '–')}</dd></div>
-          <div><dt>Mode</dt><dd>${esc(S().state(c.guardMode) || '–')}</dd></div>
-          <div class="wide"><dt>Battery</dt><dd class="${low ? 'warn' : ''}">${bat == null ? '–' : `${Math.round(bat)}%`}${S().state(c.charging) === 'Charging' ? ' · charging' : estimateText() ? `<small>${estimateText()}</small>` : ''}</dd></div>
-        </dl>
-        ${ringsHtml()}
-      </section>`;
+        <div class="door-side">
+          <dl class="door-facts">
+            <div><dt>Last ring</dt><dd>${isRinging() ? 'Ringing now' : ringAt ? `${since(ringAt)}<small>${esc(HD.u.fmt(ringAt, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>` : '–'}</dd></div>
+            <div><dt>Battery</dt><dd class="${isLow(bat) ? 'warn' : ''}">${bat == null ? '–' : `${Math.round(bat)}%`}${S().state(c.charging) === 'Charging' ? '<small>Charging</small>' : estimateText() ? `<small>${estimateText()}</small>` : ''}</dd></div>
+            <div><dt>Mode</dt><dd>${esc(S().state(c.guardMode) || '–')}</dd></div>
+          </dl>
+          <div class="door-actions">
+            <button type="button" class="btn" data-doorbell-live>${icon('tv')}Live view</button>
+            ${S().mode === 'live' && c.streamService ? `<button type="button" class="btn ghost" data-doorbell-refresh ${refreshing ? 'disabled aria-busy="true"' : ''} title="Wakes the doorbell for a few seconds">${refreshing ? 'Waking…' : 'New picture'}</button>` : ''}
+          </div>
+          <p class="sub" role="status">${esc(note)}</p>
+        </div>
+      </div>
+      ${rings.length ? `<h4>Recent rings</h4>${ringsHtml()}` : ''}`;
+  }
+  const win = () => document.getElementById('door-view');
+  // Called by Home on every update; only what differs is changed
+  function draw() { const d = win(); if (d && d.open && enabled()) HD.u.patchHTML(d, windowHtml()); }
+  function openWindow() {
+    if (!enabled()) return;
+    let d = win();
+    if (!d) {
+      d = Object.assign(document.createElement('dialog'), { id: 'door-view', className: 'door-view' });
+      d.setAttribute('aria-label', cfg().name || 'Front door');
+      d.addEventListener('click', (ev) => { if (ev.target === d || ev.target.closest('[data-door-close]')) d.close(); });
+      document.body.appendChild(d);
+    }
+    note = '';
+    HD.u.patchHTML(d, windowHtml());   // filled first, so opening puts the focus on a button in it
+    if (!d.open) d.showModal();
   }
 
   function alerts() {
@@ -292,6 +345,7 @@ window.HD = window.HD || {};
 
   // ── Ring alert ──
   function showRing() {
+    if (win() && win().open) win().close();   // the alert would be behind it
     const el = document.getElementById('doorbell-alert');
     const c = cfg();
     el.innerHTML = `
@@ -308,7 +362,7 @@ window.HD = window.HD || {};
     clearTimeout(alertTimer);
     alertTimer = setTimeout(hideRing, 90 * 1000);
     // The event picture lands a moment after the ring; refresh it
-    setTimeout(() => { const img = el.querySelector('.ring-pic img'); const u = pictureUrl(); if (img && u) img.src = u; else if (u) el.querySelector('.ring-pic').innerHTML = `<img src="${esc(u)}" alt="Picture from the doorbell">`; }, 4000);
+    setTimeout(() => { const box = el.querySelector('.ring-pic'); const u = pictureUrl(); if (!box || !u) return; const img = box.querySelector('img'); if (img) img.src = u; else box.innerHTML = `<img src="${esc(u)}" alt="Picture from the doorbell">`; }, 4000);
   }
   // On a ring, start waking the doorbell straight away so "Live view" opens quickly.
   // If nobody opens it within a minute, let it go back to sleep.
@@ -582,7 +636,8 @@ window.HD = window.HD || {};
   function init() {
     if (!cfg()) return;
     document.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-doorbell-live]')) openLive();
+      if (ev.target.closest('[data-door]')) openWindow();
+      else if (ev.target.closest('[data-doorbell-live]')) openLive();
       else if (ev.target.closest('[data-doorbell-dismiss]')) hideRing();
       else if (ev.target.closest('[data-doorbell-close]')) closeLive();
       else if (ev.target.closest('[data-doorbell-refresh]')) refreshPicture();
@@ -609,5 +664,5 @@ window.HD = window.HD || {};
     setInterval(() => { if (!document.hidden) refreshAll(); }, 15 * 60 * 1000);
   }
 
-  HD.doorbell = { init, cardHtml, alerts };
+  HD.doorbell = { init, cardHtml, draw, alerts };
 })();

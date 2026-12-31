@@ -252,6 +252,7 @@ HD.views = HD.views || {};
       </div>
 
       <div class="side right">
+        ${HD.doorbell ? HD.doorbell.cardHtml() : ''}
         <div class="link">
         ${flow('f-hp', hpOn ? hpP : 0, kw(hpP))}
         <a class="node heatpump ${hpOn ? 'running' : ''} mode-${hpm.key}" ${open('energy', 'heatpump')}>
@@ -722,7 +723,7 @@ HD.views = HD.views || {};
   HD.views.home = {
     title: 'Home',
     mount(root) {
-      root.innerHTML = '<div id="greeting"></div><div class="home-grid"><div class="home-main"><div class="house-wrap"><div id="sky-host" aria-hidden="false"></div><div id="house"></div></div><div id="door"></div></div><aside id="now" class="now"></aside></div>';
+      root.innerHTML = '<div id="greeting"></div><div class="home-grid"><div class="home-main"><div class="house-wrap"><div id="sky-host" aria-hidden="false"></div><div id="house"></div></div></div><aside id="now" class="now"></aside></div>';
       if (HD.sky) HD.sky.reset();
       this.update();
     },
@@ -735,9 +736,7 @@ HD.views = HD.views || {};
       if (HD.u.patchHTML(house, houseHtml())) HD.u.keepMoving(house);
       if (HD.sky) HD.sky.place(document.getElementById('sky-host'), house);
       HD.u.patchHTML(now, nowHtml());
-      // The doorbell picture element is kept so it isn't re-fetched (and the camera isn't
-      // asked for a frame) on every update
-      HD.u.setHTML(document.getElementById('door'), HD.doorbell ? HD.doorbell.cardHtml() : '', '.door-pic img');
+      if (HD.doorbell) HD.doorbell.draw();   // its window, if open
       HD.u.setHTML(document.getElementById('greeting'), greetingHtml());
     },
   };
