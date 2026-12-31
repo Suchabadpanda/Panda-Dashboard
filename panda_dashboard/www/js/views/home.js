@@ -692,12 +692,9 @@ HD.views = HD.views || {};
       if (v != null && v < 15) alerts.push(['alert', `${S().attr(id, 'friendly_name') || id} is at ${Math.round(v)}%`, 'warning']);
     });
 
-    // Two groups: side by side on a wide screen, one after the other (as if not there) elsewhere
+    // Two groups: the two columns beside the house on a wide screen (the first is the one next to
+    // it). Elsewhere the groups aren't there, and CSS `order` puts attention first and COP last.
     return `<div class="now-col">
-      ${alerts.length ? `<section class="now-block alerts">
-        <h2>Attention <span class="count">${alerts.length}</span></h2>
-        <ul>${alerts.map(([ic, txt, lvl]) => `<li class="${lvl}">${icon(ic)}${esc(txt)}</li>`).join('')}</ul>
-      </section>` : ''}
       <section class="now-block battery">
         <h2>${openHead('Battery', 'energy', 'chart-soc')}</h2>
         <p class="big">${pct(soc)}<small>${bat > 0.05 ? ' charging' : bat < -0.05 ? ' discharging' : ''}</small></p>
@@ -709,8 +706,6 @@ HD.views = HD.views || {};
         ${emsMode ? `<p class="bat-mode">Mode: <strong>${esc(emsMode)}</strong></p>` : ''}
         <div class="soc-bar" role="meter" aria-label="Battery charge" aria-valuenow="${soc ?? 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc ?? 0}%"></i></div>
       </section>
-      ${slotsBlock(now)}
-      </div><div class="now-col">
       <section class="now-block today">
         <h2>${openHead('Today so far', 'energy', 'power')}</h2>
         <dl>
@@ -723,6 +718,12 @@ HD.views = HD.views || {};
         ${yesterdayHtml()}
         ${importBar(d, t)}
       </section>
+      ${slotsBlock(now)}
+      </div><div class="now-col">
+      ${alerts.length ? `<section class="now-block alerts">
+        <h2>Attention <span class="count">${alerts.length}</span></h2>
+        <ul>${alerts.map(([ic, txt, lvl]) => `<li class="${lvl}">${icon(ic)}${esc(txt)}</li>`).join('')}</ul>
+      </section>` : ''}
       ${copBlock()}</div>`;
   }
 

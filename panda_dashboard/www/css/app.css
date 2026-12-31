@@ -1847,11 +1847,13 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 }
 
 /* ── Home on one screen, on a computer: nothing needs scrolling. Two arrangements, by the window's shape:
-     wide (a 1920 × 1080 screen): the cards in two columns beside the house;
+     wide (a 1920 × 1080 screen): the cards in two columns beside the house: battery, today and
+       charging slots, then attention and COP on the right;
      tall (the window on half of a 4K screen): the house across the top, the cards in a row under it.
    The house stretches to the height that's left. Only smallest heights are set, so if there's ever
    more than fits, the page scrolls rather than cutting it off. Any other window: as before. ── */
 .now-col { display: contents; }
+.now .alerts { order: 1; } .now .battery { order: 2; } .now .slots { order: 3; } .now .today { order: 4; } .now .cop { order: 5; }
 @media (min-width: 1500px) and (min-height: 760px) and (min-aspect-ratio: 5/4), (min-width: 1200px) and (min-height: 1200px) and (max-aspect-ratio: 5/4) {
   body:has(.home-grid) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
   body:has(.home-grid) .topbar { padding: 12px 24px 6px; }
@@ -1878,7 +1880,10 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .house { --roof: clamp(150px, 19vh, 206px); }
   .now { flex-direction: row; align-items: flex-start; }
   .now-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-  .alerts ul { max-height: max(118px, calc(100dvh - 644px)); }
+  .now .now-block { order: 0; }
+  /* As tall as Today so far, so COP stays where it is however many items there are, up to about six */
+  .now .alerts { min-height: 308px; }
+  .alerts ul { max-height: max(250px, calc(100dvh - 470px)); }
 }
 @media (min-width: 1200px) and (min-height: 1200px) and (max-aspect-ratio: 5/4) {
   .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; max-height: calc(62vw + 440px); }
