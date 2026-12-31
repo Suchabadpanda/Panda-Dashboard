@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.179
+- Home and Energy: battery discharge shows what reaches the house after the inverter, like the Sigen app; time to empty still uses the battery's own power
+
 ## 0.3.178
 - Home: the front door is a small card at the top right of the house that opens a window with the picture, live view and recent rings; delete buttons back on the ring photos
 
