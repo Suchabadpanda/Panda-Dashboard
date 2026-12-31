@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.181
+- Home: tall windows (half a 4K screen) get the house across the top and the cards in a row under it
+
 ## 0.3.180
 - Home: the small battery card and its power line also show what reaches the house after the inverter
 
