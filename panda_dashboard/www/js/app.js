@@ -86,7 +86,7 @@ window.HD = window.HD || {};
       }
     }
     fn();
-    if (!anchor || !anchor.isConnected) return;
+    if (rising || !anchor || !anchor.isConnected) return;
     const d = anchor.getBoundingClientRect().top - top;
     if (Math.abs(d) >= 1) window.scrollBy(0, d);
   }
@@ -114,6 +114,20 @@ window.HD = window.HD || {};
   // lose the tap
   let pressed = 0;
   ['pointerdown', 'pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, () => { pressed = t === 'pointerdown' ? Date.now() : 0; }, { capture: true, passive: true }));
+
+  // Back to the top: shown once the page is scrolled down a little. While it
+  // goes up, steady() leaves the scrolling alone.
+  let rising = false;
+  function wireToTop() {
+    const b = document.getElementById('to-top');
+    const look = () => { if (window.scrollY < 2) rising = false; b.classList.toggle('show', window.scrollY > 250); };
+    window.addEventListener('scroll', look, { passive: true }); window.addEventListener('resize', look);
+    b.addEventListener('click', () => {
+      rising = true; setTimeout(() => { rising = false; }, 1500);
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      document.getElementById('view').focus({ preventScroll: true });
+    });
+  }
 
   let pendingUpdate = false; let lastUpdate = 0; let missed = false;
   function scheduleUpdate() {
@@ -513,7 +527,7 @@ window.HD = window.HD || {};
   async function start() {
     applyLook(savedLook());
     document.title = HD.config.title;
-    wireEvents();
+    wireEvents(); wireToTop();
     if (!new URLSearchParams(location.search).has('demo') && !window.HD_FORCE_DEMO) applySavedTracker();
     const options = loadAddonOptions();   // while connecting, not before it
     S.on(scheduleUpdate);

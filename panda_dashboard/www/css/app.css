@@ -108,7 +108,7 @@ button { font: inherit; color: inherit; }
 
 .nav { display: flex; gap: 4px; background: var(--panel); padding: 4px; border-radius: 999px; }
 
-.view { padding: 4px 24px 32px; outline: none; }
+.view { padding: 4px 24px 76px; outline: none; }   /* room under the last panel for the back-to-top button */
 
 /* ── Home: section drawing ── */
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap); align-items: start; }
@@ -654,6 +654,18 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .dialog-actions .btn { margin-top: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--r-sm); font-size: 14px; z-index: 20; max-width: calc(100vw - 32px); }
 
+/* Back to the top: appears once a page has been scrolled down */
+.to-top {
+  position: fixed; right: calc(20px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 25;
+  width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  color: var(--ink); background: color-mix(in oklab, var(--panel) 88%, var(--accent)); border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line));
+  box-shadow: 0 8px 22px -8px rgb(0 0 0 / .6);
+  opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity .2s, transform .2s, visibility .2s;
+}
+.to-top.show { opacity: 1; visibility: visible; transform: none; }
+.to-top .ic { width: 22px; height: 22px; }
+@media (hover: hover) { .to-top:hover { border-color: var(--accent); background: color-mix(in oklab, var(--panel) 70%, var(--accent)); } }
+
 /* ── Responsive ── */
 @media (max-width: 1100px) {
   .home-grid { grid-template-columns: 1fr; }
@@ -664,7 +676,7 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   .topbar { padding: 14px 16px 10px; gap: 12px; }
   .top { gap: 16px; }
   .clock time { font-size: 34px; }
-  .view { padding: 4px 16px 24px; }
+  .view { padding: 4px 16px 76px; }
   .top-right { width: 100%; margin-left: 0; }
   .nav { flex: 1; overflow-x: auto; }
   .nav a { flex: 1; text-align: center; padding: 8px 10px; }
@@ -1211,7 +1223,8 @@ button:active:not(:disabled), .nav a:active, .car-btn:active:not(:disabled) { tr
   .nav a { flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 14px; font-size: 11px; font-weight: 600; }
   .nav a .ic { display: block; width: 22px; height: 22px; }
   .nav a.active .ic { transform: translateY(-1px); }
-  .view { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .view { padding-bottom: calc(148px + env(safe-area-inset-bottom)); }
+  .to-top { right: calc(14px + env(safe-area-inset-right)); bottom: calc(90px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 }
 
@@ -1768,8 +1781,9 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   #door:not(:empty) { margin-top: 0; }
 }
 
-/* Cards that open a page: a small arrow, and they tilt towards you under the pointer */
-a.node { display: block; position: relative; color: inherit; text-decoration: none; transition: transform .25s ease, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
+/* Cards that open a page: a small arrow. Under the pointer they lift a little, light up
+   round the edge, and a gleam crosses them once */
+a.node { display: block; position: relative; overflow: hidden; color: inherit; text-decoration: none; transition: transform .25s ease, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
 .now-block:has(> h2 .card-link) { position: relative; transition: transform .25s ease, box-shadow .25s; }
 .card-link { color: inherit; text-decoration: none; }
 .card-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
@@ -1780,13 +1794,22 @@ a.node::after, .card-link::before {
 }
 .card-link::before { top: 23px; bottom: auto; right: 18px; }
 .slots .card-link::before { display: none; }
-a.node:active { transform: scale(.98); }
+a.node:active, .now-block:has(> h2 .card-link:active) { transform: scale(.97); }
 @media (hover: hover) {
   a.node:hover, a.roof-solar:hover { border-color: var(--accent); }
   a.roof-solar:hover { background: color-mix(in oklab, var(--accent) 12%, transparent); }
-  .side.left a.node:hover { transform: perspective(500px) rotateY(9deg) translateY(-2px); box-shadow: -10px 14px 24px -14px rgb(0 0 0 / .6); }
-  .side.right a.node:hover { transform: perspective(500px) rotateY(-9deg) translateY(-2px); box-shadow: 10px 14px 24px -14px rgb(0 0 0 / .6); }
-  .now-block:has(> h2 .card-link):hover { transform: translateY(-2px); box-shadow: 0 14px 26px -16px rgb(0 0 0 / .6); }
+  a.node:hover, .now-block:has(> h2 .card-link):hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent), 0 0 22px -4px color-mix(in oklab, var(--accent) 45%, transparent), 0 14px 24px -16px rgb(0 0 0 / .6);
+  }
+  a.node::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+    background: linear-gradient(105deg, transparent 25%, color-mix(in oklab, var(--accent) 22%, transparent) 50%, transparent 75%);
+  }
+  a.node:hover::before { transform: translateX(110%); transition: transform .8s ease-out; }
+  a.node:hover::after { transform: translateX(3px) rotate(45deg); }
+  .card-link::before, a.node::after { transition: transform .25s ease, border-color .25s; }
+  .now-block:hover .card-link::before { transform: translateX(3px) rotate(45deg); }
   a.node:hover::after, .now-block:hover .card-link::before { border-color: var(--accent); }
 }
 /* The panel a card led to */

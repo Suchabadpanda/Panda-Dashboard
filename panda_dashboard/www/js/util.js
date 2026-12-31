@@ -15,9 +15,11 @@ window.HD = window.HD || {};
   // new one on every call, so formatters are made once per option set and reused.
   const fmts = new Map();
   const fmt = (d, opts) => {
+    const at = d instanceof Date ? d : new Date(d);
+    if (isNaN(at)) return '–';   // a time sensor that's unavailable: format() would throw and stop the page
     const k = JSON.stringify(opts);
     let f = fmts.get(k); if (!f) { f = new Intl.DateTimeFormat('en-GB', opts); fmts.set(k, f); }
-    return f.format(d instanceof Date ? d : new Date(d));
+    return f.format(at);
   };
   // The dashboard's clock: the snapshot's time in demo mode, so demo data always looks current
   const now = () => (HD.store && HD.store.mode === 'demo' && HD.demo ? HD.demo.snapshotTime : Date.now());
@@ -110,6 +112,30 @@ window.HD = window.HD || {};
     if (old) { const fresh = el.querySelector(keep); if (fresh && fresh.getAttribute('src') === old.getAttribute('src')) fresh.replaceWith(old); }
     return true;
   }
+  // As setHTML, but changes only what differs and leaves the rest of the page's elements where
+  // they are, so what's under the pointer keeps its hover effect and focus isn't lost
+  function patchHTML(el, html) {
+    if (!el || (el._html === html && el._epoch === epoch)) return false;
+    const t = document.createElement('template'); t.innerHTML = html;
+    patchKids(el, t.content); el._html = html; el._epoch = epoch;
+    return true;
+  }
+  function patchKids(from, to) {
+    const old = [...from.childNodes]; const next = [...to.childNodes];
+    next.forEach((n, i) => {
+      const o = old[i];
+      if (!o) from.appendChild(n);
+      else if (o.nodeName !== n.nodeName) o.replaceWith(n);
+      else if (n.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
+      else {
+        [...o.attributes].forEach((a) => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+        [...n.attributes].forEach((a) => { if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+        patchKids(o, n);
+      }
+    });
+    old.slice(next.length).forEach((o) => o.remove());
+  }
+
   // Rewriting a panel starts its animations over, which shows as a jump each time a number in
   // it changes. Counting the endless ones from when the page opened keeps them in step.
   function keepMoving(el) {
@@ -133,5 +159,5 @@ window.HD = window.HD || {};
   // Same for the grid connection status (on_grid)
   const GRID_LABELS = { on_grid: 'On Grid', off_grid_auto: 'Off Grid (Auto)', off_grid_manual: 'Off Grid (Manual)' };
   const gridLabel = (s) => (s && GRID_LABELS[s]) || s;
-  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel };
+  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, patchHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel };
 })();

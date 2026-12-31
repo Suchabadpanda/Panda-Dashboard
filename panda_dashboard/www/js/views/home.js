@@ -732,9 +732,9 @@ HD.views = HD.views || {};
       if (HD.washer) HD.washer.maybeLoad();
       if (HD.dryer) HD.dryer.maybeLoad();
       if (HD.solar) HD.solar.load().then((fetched) => { if (fetched) HD.app.refresh(); });
-      if (HD.u.setHTML(house, houseHtml())) HD.u.keepMoving(house);
+      if (HD.u.patchHTML(house, houseHtml())) HD.u.keepMoving(house);
       if (HD.sky) HD.sky.place(document.getElementById('sky-host'), house);
-      HD.u.setHTML(now, nowHtml());
+      HD.u.patchHTML(now, nowHtml());
       // The doorbell picture element is kept so it isn't re-fetched (and the camera isn't
       // asked for a frame) on every update
       HD.u.setHTML(document.getElementById('door'), HD.doorbell ? HD.doorbell.cardHtml() : '', '.door-pic img');
