@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.182
+- Battery plan allows for the cold and Home warns when it will run out; solar string check; car efficiency; the Energy Tracker's drift watch in Attention
+
 ## 0.3.181
 - Home: tall windows (half a 4K screen) get the house across the top and the cards in a row under it
 
