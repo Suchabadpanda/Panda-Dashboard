@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.183
+- Home on a wide screen: battery, today and charging slots beside the house; attention at the top right, above COP
+
 ## 0.3.182
 - Battery plan allows for the cold and Home warns when it will run out; solar string check; car efficiency; the Energy Tracker's drift watch in Attention
 
