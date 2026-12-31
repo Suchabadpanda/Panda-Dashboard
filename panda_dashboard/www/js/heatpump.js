@@ -241,7 +241,7 @@ window.HD = window.HD || {};
     const tankNow = c.tankTemp ? S().num(c.tankTemp) : null;
 
     // What it's doing now
-    let key; let label; let note = '';
+    let key; let label; let note;
     if (!running && !hotWater) {
       key = 'rest'; label = 'Resting';
       note = heatingOn ? 'Heating on, not needed right now' : 'Heating off';

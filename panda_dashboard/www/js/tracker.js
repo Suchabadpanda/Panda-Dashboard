@@ -55,10 +55,9 @@ window.HD = window.HD || {};
     tried = Date.now();
     const want = (HD.config.tracker && HD.config.tracker.slug) || null;
     try {
-      const res = await HD.ha.callWS({ type: 'supervisor/api', endpoint: '/addons', method: 'get' });
-      const a = (res.addons || []).find((x) => (want ? x.slug === want : /(^|_)energy_tracker$/.test(x.slug)));
+      const a = await HD.ha.addon((x) => (want ? x.slug === want : /(^|_)energy_tracker$/.test(x.slug)));
       if (!a || a.state !== 'started') return null;
-      const info = await HD.ha.callWS({ type: 'supervisor/api', endpoint: `/addons/${a.slug}/info`, method: 'get' });
+      const info = await HD.ha.addonInfo(a.slug);
       base = info.ingress_entry ? info.ingress_entry.replace(/\/$/, '') : null;
     } catch (e) { base = null; }   // not an admin, or not under Supervisor
     return base;
@@ -92,12 +91,24 @@ window.HD = window.HD || {};
     retryTimer = setTimeout(() => { retryTimer = null; if (document.hidden) { pending = true; return; } load(); }, wait);
   }
   let pending = false;      // a retry fell due while the page was hidden
+
+  // /api/heating covers whole days that are over (yesterday, this month, the year), and is the
+  // tracker's largest answer by far: asked for once an hour and after midnight, not every time.
+  let heat = null; let heatAt = 0;
+  async function heatingFigures() {
+    const day = new Date().toDateString();
+    if (heat && heat.day === day && Date.now() - heatAt < 3600e3) return heat;
+    const h = await getJson('/api/heating');
+    heat = { day, eff: h && h.efficiency, design: h && h.design }; heatAt = Date.now();
+    if (!heat.eff) heatAt = 0;    // not worked out yet: ask again next time
+    return heat;
+  }
   async function loadNow() {
     if (HD.config.tracker === false) return;
     if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
     if (S().mode !== 'live' || !(await findTracker())) { retrySoon(); return; }
     try {
-      const [today, heating, extra] = await Promise.all([getJson('/api/today'), getJson('/api/heating'), getJson('/api/income').catch(() => null)]);
+      const [today, heating, extra] = await Promise.all([getJson('/api/today'), heatingFigures(), getJson('/api/income').catch(() => null)]);
       // Yesterday's extra income: the entries for that day (amount null = not measured yet)
       const yKey = yesterdayKey();
       const yRows = extra && Array.isArray(extra.entries) ? extra.entries.filter((e) => e.day === yKey) : [];
@@ -109,18 +120,21 @@ window.HD = window.HD || {};
         day: yKey,
       } : null;
       const t = today && today.by_device && today.by_device.parts && today.by_device.parts.heat_pump;
-      const eff = heating && heating.efficiency;
+      const eff = heating.eff;
       const tEff = t && t.efficiency;
+      // The tracker leaves today's COP out while it works its figures out again (after a
+      // restart, say): keep the last one from today meanwhile, and ask again soon
+      const was = !tEff && state.cop && new Date(state.loadedAt).toDateString() === new Date().toDateString() ? state.cop : null;
       state.cop = {
-        today: tEff ? tEff.scop : null,
-        todayKwh: tEff ? tEff.kwh : null,
-        todayHeat: tEff ? tEff.heat_kwh : null,
-        heating: tEff ? tEff.heating_scop : null,
-        hotWater: tEff ? tEff.hot_water_cop : null,
+        today: tEff ? tEff.scop : was ? was.today : null,
+        todayKwh: tEff ? tEff.kwh : was ? was.todayKwh : null,
+        todayHeat: tEff ? tEff.heat_kwh : was ? was.todayHeat : null,
+        heating: tEff ? tEff.heating_scop : was ? was.heating : null,
+        hotWater: tEff ? tEff.hot_water_cop : was ? was.hotWater : null,
         yesterday: eff && eff.yesterday ? eff.yesterday.scop : null,
         month: eff && eff.this_month ? eff.this_month.scop : null,
         year: eff && eff.last_12_months ? eff.last_12_months.scop : null,   // measured + modelled days
-        design: heating && heating.design ? heating.design.design_scop : null,
+        design: heating.design ? heating.design.design_scop : null,
         eta: eff ? eff.eta : null,
         measured: eff ? ['measured', 'metered'].includes(eff.eta_source) : false,
         metered: !!(eff && eff.metered_from),
@@ -136,7 +150,7 @@ window.HD = window.HD || {};
         day: new Date().toDateString(),
       } : null;
       state.loadedAt = Date.now();
-      fails = 0; clearTimeout(retryTimer); retryTimer = null;
+      if (was) retrySoon(); else { fails = 0; clearTimeout(retryTimer); retryTimer = null; }
       save();
       HD.store.emit(null);
     } catch (e) {

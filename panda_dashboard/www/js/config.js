@@ -48,8 +48,8 @@ HD.config = {
         { name: 'Bedroom 2', temp: 'sensor.ewelink_snzb_02p_temperature', hum: 'sensor.ewelink_snzb_02p_humidity',
           climate: 'climate.bedroom_2_ac', acTarget: 'input_number.bedroom_2_ac_target' },
         { name: 'Upstairs', slim: true, temp: 'sensor.extra_temperature', hum: 'sensor.extra_humidity',
-          light: 'switch.2f_landing', lightName: 'Landing', lightWhere: 'landing', motion: 'binary_sensor.2f_hallway_motion_sensor_occupancy',
-          socket: 'switch.sonoff_s60zbtpg_2', socketName: 'Landing socket' },
+          light: 'switch.2f_landing', lightName: 'Landing', motion: 'binary_sensor.2f_hallway_motion_sensor_occupancy',
+          socket: 'switch.sonoff_s60zbtpg_2' },
         // A room can name a Home Assistant area instead of sensors: the first temperature and
         // humidity sensors in that area are used, so a new sensor only needs putting in the area.
         { name: 'Bedroom 3', area: ['Bedroom 3'] },
@@ -67,10 +67,10 @@ HD.config = {
           motion: 'binary_sensor.living_room_livingroomsensor_occupancy',
           // Sleep mode: an input_boolean the motion-light automation checks (see DOCS.md)
           sleep: 'input_boolean.living_room_sleep_mode',
-          socket: 'switch.sonoff_s60zbtpg', socketName: 'TV socket', socketPower: 'sensor.sonoff_s60zbtpg_power' },
+          socket: 'switch.sonoff_s60zbtpg' },
         // slim: a narrower tile in the house drawing (landings, hallways)
         { name: '1F landing', slim: true, temp: 'sensor.ewelink_snzb_02p_temperature_2', hum: 'sensor.ewelink_snzb_02p_humidity_2',
-          light: 'switch.1f_landing', lightName: 'Landing', lightWhere: 'landing', motion: 'binary_sensor.1f_motion_sensor_occupancy' },
+          light: 'switch.1f_landing', lightName: 'Landing', motion: 'binary_sensor.1f_motion_sensor_occupancy' },
       ],
     },
     {
@@ -84,7 +84,6 @@ HD.config = {
           motion: 'binary_sensor.office_motion_detector_occupancy',
           // Motion off: an input_boolean the office motion-light automation checks (see DOCS.md "Room motion off")
           motionOff: 'input_boolean.office_motion_disabled',
-          plugPower: 'sensor.sonoff_10026839a2_power', plugName: 'Computer',
           // PC power button: wakes the PC when off, shuts it down (after a confirm) when on.
           // On/off comes from the HASS.Agent entity (state, else shutdown), which is unavailable while the PC is off.
           pc: { name: 'PC', wake: 'button.wake_on_lan_pc', shutdown: 'button.pandapc_shutdown_pc' },
@@ -93,10 +92,9 @@ HD.config = {
           // Day/night schedule helpers (input_number.<p>_day_target etc., see DOCS.md) show in the dialog when they exist.
           trv: 'climate.office_trv_thermostat' },
         { name: 'Kitchen', temp: 'sensor.temp_humidity_kitchen_temperature', hum: 'sensor.temp_humidity_kitchen_humidity',
-          thermostat: true,
           washer: 'sensor.washing_machine_machine_state', washerDone: 'sensor.washing_machine_completion_time' },
         { name: 'Hallway', slim: true, area: ['Hallway'],
-          light: 'switch.entrance_light', lightName: 'Entrance', lightWhere: 'hallway',
+          light: 'switch.entrance_light', lightName: 'Entrance',
           extraLights: [{ id: 'switch.ground_floor_toilet', name: 'Toilet' }],
           motion: 'binary_sensor.downstair_corridor_motion_sensor_occupancy' },
       ],
@@ -141,9 +139,6 @@ HD.config = {
     loadToday: 'sensor.sigen_plant_daily_load_consumption',
     importToday: 'sensor.sigen_plant_daily_grid_import_energy',
     exportToday: 'sensor.sigen_plant_daily_grid_export_energy',
-    chargeToday: 'sensor.sigen_plant_daily_battery_charge_energy',
-    dischargeToday: 'sensor.sigen_plant_daily_battery_discharge_energy',
-    pvYesterday: 'sensor.sigen_plant_pv_previous_day_generation',
     // lifetime counters (long-term statistics, used for daily history and costs)
     totals: {
       import: 'sensor.sigen_plant_total_imported_energy',
@@ -196,7 +191,6 @@ HD.config = {
     power: 'sensor.tesla_wall_connector_total_power',
     session: 'sensor.tesla_wall_connector_session_energy',
     lifetime: 'sensor.tesla_wall_connector_energy',
-    handleTemp: 'sensor.tesla_wall_connector_handle_temperature',
     voltage: 'sensor.tesla_wall_connector_grid_voltage',
     batteryKwh: 75,              // usable pack size, for "kWh to full" estimates
     // chargeStop: '05:45',      // when an automation stops home charging: the time-to-full line then
@@ -263,7 +257,7 @@ HD.config = {
           { id: 'hall', name: 'Hall', sensor: 'Hallway', lights: ['switch.entrance_light'], occupancy: 'binary_sensor.downstair_corridor_motion_sensor_occupancy', points: '230,170 310,170 310,310 230,310' },
           { id: 'wc', name: 'WC', kind: 'wet', lights: ['switch.ground_floor_toilet'], points: '310,170 390,170 390,310 310,310' },
         ],
-        doorbell: { x: 270, y: 310, facing: 'down' },
+        doorbell: { x: 270, y: 310 },
       },
       {
         name: 'First floor', viewBox: '0 0 400 330',
@@ -303,7 +297,6 @@ HD.config = {
     ringing: 'binary_sensor.doorbell_ringing',
     motion: 'binary_sensor.doorbell_motion_detected',
     person: 'binary_sensor.doorbell_person_detected',
-    personName: 'sensor.doorbell_person_name',
     battery: 'sensor.doorbell_battery_percentage',
     charging: 'sensor.doorbell_charging_status',
     daysSinceCharge: 'sensor.doorbell_days_since_last_charging',
@@ -324,7 +317,6 @@ HD.config = {
     tomorrow: 'sensor.axle_event_tomorrow',
     start: 'sensor.axle_start_time_friendly',
     end: 'sensor.axle_end_time_friendly',
-    direction: 'sensor.axle_import_export',
   },
 
 
@@ -352,9 +344,6 @@ HD.config = {
     washer: 'sensor.washing_machine_machine_state',
     vacuumPower: 'sensor.robot_vacuum_plug_power',
     washerDone: 'sensor.washing_machine_completion_time',
-    pcWake: 'button.wake_on_lan_pc',
-    pcName: 'PC',
-    acQuickCool: 'input_boolean.ac_all_cool',
     backupLast: 'sensor.backup_last_successful_automatic_backup',
     backupNext: 'sensor.backup_next_scheduled_automatic_backup',
     // Battery-powered sensors: listed on Devices, and flagged on Home under 15%
@@ -439,6 +428,6 @@ HD.config = {
   tariffs: [
     { from: '2025-10-29', offPeak: 0.076, peak: 0.2666, offPeakStart: 0, offPeakEnd: 6, export: 0.165, standing: 0.60 },
     // Export fix ends Nov 2026; ~12p expected. Confirm the date and rate, then edit this row.
-    { from: '2026-12-01', offPeak: 0.076, peak: 0.2666, offPeakStart: 0, offPeakEnd: 6, export: 0.12, standing: 0.60, provisional: true },
+    { from: '2026-12-01', offPeak: 0.076, peak: 0.2666, offPeakStart: 0, offPeakEnd: 6, export: 0.12, standing: 0.60 },
   ],
 };

@@ -1161,7 +1161,7 @@ HD.views = HD.views || {};
       .finally(() => { b.disabled = false; });
   });
 
-  HD.car = { vsPetrol, splitHour, pick, who, soc: () => num('soc'),
+  HD.car = { pick, who, soc: () => num('soc'),
     // When the charge level shown is an old reading (car asleep since a restart, or away): the
     // time it's from, else null. Looks the old readings up when there's no live one.
     socStaleAt: () => { const p = pick('soc'); if (!p || p.stale) loadLastKnown(); return p && p.stale ? p.at : null; },

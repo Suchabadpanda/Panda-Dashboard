@@ -218,5 +218,5 @@ window.HD = window.HD || {};
     slotHist = out; loadedAt = Date.now();
   }
 
-  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, inSlot, slots, liveOn, liveRate, upcoming, slotRate };
+  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate };
 })();

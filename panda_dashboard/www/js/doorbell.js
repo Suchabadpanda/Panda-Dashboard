@@ -346,10 +346,9 @@ window.HD = window.HD || {};
     g2At = Date.now(); g2 = false;
     try {
       const c = cfg();
-      const list = await HD.ha.callWS({ type: 'supervisor/api', endpoint: '/addons', method: 'get' });
-      const a = ((list && list.addons) || []).find((x) => /go2rtc/i.test(`${x.slug} ${x.name}`) && x.state === 'started');
+      const a = await HD.ha.addon((x) => /go2rtc/i.test(`${x.slug} ${x.name}`) && x.state === 'started');
       if (!a) return g2;
-      const info = await HD.ha.callWS({ type: 'supervisor/api', endpoint: `/addons/${a.slug}/info`, method: 'get' });
+      const info = await HD.ha.addonInfo(a.slug);
       if (!info || !info.ingress_entry) return g2;
       const r = await fetch(`${HD.ha.baseUrl()}${info.ingress_entry}/api/streams`, { credentials: 'include' });
       const names = Object.keys(await r.json());

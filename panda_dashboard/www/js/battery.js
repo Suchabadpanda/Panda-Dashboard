@@ -44,12 +44,13 @@ window.HD = window.HD || {};
     };
   }
 
+  // Resolves to true when it fetched something new
   function load() {
     if (busy) return busy;
     const jobs = [];
     if (!hist || Date.now() - histAt > 3 * H) jobs.push(loadHistory().then((h) => { hist = h; histAt = Date.now(); }).catch((e) => console.warn('Battery plan history unavailable', e)));
     if (C().weather && (!forecast || Date.now() - forecastAt > 30 * 60e3)) jobs.push(HD.ha.hourlyForecast().then((f) => { forecast = f; forecastAt = Date.now(); }));
-    busy = Promise.all(jobs).finally(() => { busy = null; });
+    busy = Promise.all(jobs).then(() => jobs.length > 0).finally(() => { busy = null; });
     return busy;
   }
 

@@ -51,7 +51,11 @@ window.HD = window.HD || {};
   async function refreshHassTokens(t) {
     const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.clientId });
     const r = await fetch(`${t.hassUrl || baseUrl()}/auth/token`, { method: 'POST', body });
-    if (!r.ok) throw new Error(`Session refresh failed (${r.status})`);
+    if (!r.ok) {
+      const e = new Error(`Session refresh failed (${r.status})`);
+      e.refused = r.status >= 400 && r.status < 500;   // signed out, rather than Home Assistant being down
+      throw e;
+    }
     const j = await r.json();
     const next = { ...t, access_token: j.access_token, expires_in: j.expires_in, expires: Date.now() + j.expires_in * 1000 };
     try { localStorage.setItem('hassTokens', JSON.stringify(next)); } catch (e) { /* ignore */ }
@@ -89,6 +93,8 @@ window.HD = window.HD || {};
   const pending = new Map();
   let retry = 0;
   let authKind = '';
+  let everLive = false;
+  let reconnectTimer = null;
 
   // timeoutMs: give up (reject) if Home Assistant hasn't answered by then. Without it a
   // request it never answers stays pending for good, and so does any "already loading"
@@ -217,10 +223,28 @@ window.HD = window.HD || {};
     }
   }
 
+  // Once it has been live, a lost connection is tried again for as long as it takes: 1 s, 2 s,
+  // 4 s… then every 30 s. Home Assistant is away for a minute or more when it restarts, so
+  // the first tries usually fail too. Only a refused sign-in stops it (see connect()).
+  function reconnect() {
+    store.setStatus('connecting', 'Reconnecting…');
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
+  }
+  // Back on screen while waiting for the next try: try now
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && reconnectTimer) { clearTimeout(reconnectTimer); connect(); }
+  });
+
   async function connect() {
-    let auth;
-    try { auth = await getAccessToken(); } catch (e) { auth = null; console.warn(e); }
-    if (!auth) return false;
+    reconnectTimer = null;
+    let auth = null; let refused = false;
+    try { auth = await getAccessToken(); } catch (e) { refused = !!e.refused; console.warn(e); }
+    if (!auth) {
+      if (everLive && refused) store.setStatus('error', 'Home Assistant has signed this screen out. Reload the page to sign in again.');
+      else if (everLive) reconnect();
+      return false;
+    }
     authKind = auth.kind;
     store.setStatus('connecting', `Connecting with ${authKind}…`);
     const url = baseUrl().replace(/^http/, 'ws') + '/api/websocket';
@@ -232,35 +256,37 @@ window.HD = window.HD || {};
         const m = JSON.parse(ev.data);
         if (!authed) {
           if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: auth.token }));
-          else if (m.type === 'auth_invalid') { store.setStatus('error', 'Home Assistant rejected the token. Open Settings to enter a new one.'); ws.close(); resolve(false); }
+          else if (m.type === 'auth_invalid') { refused = true; store.setStatus('error', 'Home Assistant rejected the token. Open Settings to enter a new one.'); ws.close(); resolve(false); }
           else if (m.type === 'auth_ok') {
-            authed = true; retry = 0;
+            authed = true;
             ws.onmessage = onMessage;
             try {
               // One full read to start (auto-detection needs it), then only the watched entities
               // Who's signed in decides whether this screen can control things (see HD.access)
-              store.user = await send({ type: 'auth/current_user' }).catch(() => null);
-              const states = await send({ type: 'get_states' });
+              const [user, states] = await Promise.all([
+                send({ type: 'auth/current_user' }).catch(() => null), send({ type: 'get_states' }),
+              ]);
+              store.user = user;
               store.states = {};
               states.forEach((s) => { store.states[s.entity_id] = s; });
               await resolveAreaSensors().catch((e) => console.warn('Area sensors', e));
               if (HD.ac) await HD.ac.resolveExtras(send).catch((e) => console.warn('AC extras', e));
               await subscribeWatched();
+              everLive = true; retry = 0;
               store.setStatus('live', `Live · ${authKind}`);
               resolve(true);
-            } catch (e) { store.setStatus('error', e.message); resolve(false); }
+            } catch (e) {
+              store.setStatus('error', e.message); resolve(false);
+              if (everLive) ws.close();   // e.g. still starting up: closing it tries again
+            }
           }
         }
       };
-      ws.onerror = () => { if (!authed) { store.setStatus('error', `Can't reach Home Assistant at ${baseUrl()}.`); resolve(false); } };
+      ws.onerror = () => { if (!authed) { if (!everLive) store.setStatus('error', `Can't reach Home Assistant at ${baseUrl()}.`); resolve(false); } };
       ws.onclose = () => {
         pending.forEach((p) => p.reject(new Error('Connection closed')));
         pending.clear();
-        if (authed) {
-          store.setStatus('connecting', 'Reconnecting…');
-          const delay = Math.min(30000, 1000 * 2 ** retry++);
-          setTimeout(connect, delay);
-        }
+        if (!refused && (authed || everLive)) reconnect();
       };
     });
   }
@@ -298,6 +324,7 @@ window.HD = window.HD || {};
   const STATS_MAX_DAYS = { '5minute': 10, hour: 62, day: 800 };
 
   const fc = { at: 0, id: null, p: null };   // hourlyForecast() cache
+  const addons = { at: 0, p: null };         // addon() cache
   HD.ha = {
     connect,
     baseUrl,
@@ -308,6 +335,19 @@ window.HD = window.HD || {};
       if (msg.type === 'media_source/local_source/remove' && !access.canControl()) return viewOnly();
       return store.mode === 'demo' ? HD.demo.callWS(msg) : send(msg);
     },
+    // The first installed add-on that matches (a function), from the Supervisor's list, or
+    // undefined. The list is slow to come and is wanted several times as the page opens, so
+    // one answer is shared for 10 s. Rejects if it can't be asked (not an admin, no Supervisor).
+    addon(match) {
+      if (!addons.p || Date.now() - addons.at > 10e3) {
+        addons.at = Date.now();
+        addons.p = this.callWS({ type: 'supervisor/api', endpoint: '/addons', method: 'get' })
+          .then((r) => (r && r.addons) || []);
+        addons.p.catch(() => { addons.p = null; });   // a failure isn't kept
+      }
+      return addons.p.then((list) => list.find(match));
+    },
+    addonInfo(slug) { return this.callWS({ type: 'supervisor/api', endpoint: `/addons/${slug}/info`, method: 'get' }); },
     // Home Assistant's REST API with the same sign-in as the socket (GET, JSON back)
     async rest(path) {
       if (store.mode === 'demo') throw new Error('Not available in demo mode');

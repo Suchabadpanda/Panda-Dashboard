@@ -176,8 +176,7 @@ window.HD = window.HD || {};
   }
 
   async function addonSlug() {
-    const res = await HD.ha.callWS({ type: 'supervisor/api', endpoint: '/addons', method: 'get' });
-    const a = (res.addons || []).find((x) => /(^|_)panda_dashboard$/.test(x.slug));
+    const a = await HD.ha.addon((x) => /(^|_)panda_dashboard$/.test(x.slug));
     return a && a.slug;
   }
 
@@ -208,7 +207,7 @@ window.HD = window.HD || {};
     try { localStorage.setItem('hd.tariffs', JSON.stringify({ name, rows, gas })); } catch (e) { /* ignore */ }
     where.textContent = `Saved ${saved}${saved === 'in this browser' ? ' only — other devices keep their own rates' : ', for every device'}.`;
     toast(`Tariff saved ${saved}`);
-    HD.data.refresh();
+    HD.data.refresh(true);
     scheduleUpdate();
   }
 
@@ -399,23 +398,26 @@ window.HD = window.HD || {};
   async function loadSupervisorOptions() {
     try {
       const slug = await addonSlug(); if (!slug) return false;
-      const info = await HD.ha.callWS({ type: 'supervisor/api', endpoint: `/addons/${slug}/info`, method: 'get' });
+      const info = await HD.ha.addonInfo(slug);
       return applyOptions(info && info.options, 'add-on Configuration tab');
     } catch (e) { return false; }   // not an admin, or not running under Supervisor
   }
+
+  // The rates in use, to tell whether the Supervisor's differ from those the page opened with
+  const ratesKey = () => JSON.stringify([HD.config.tariffs, HD.config.tariffName, HD.config.heatPump && HD.config.heatPump.gas]);
 
   async function start() {
     applyLook(savedLook());
     document.title = HD.config.title;
     wireEvents();
-    await loadAddonOptions();
+    const options = loadAddonOptions();   // while connecting, not before it
     S.on(scheduleUpdate);
     HD.data.on(() => { const v = HD.views[current]; if (v && v.redraw) steady(() => v.redraw()); scheduleUpdate(); });
 
     const params = new URLSearchParams(location.search);
     let live = false;
     if (!params.has('demo') && !window.HD_FORCE_DEMO) live = await HD.ha.connect();
-    if (live) await loadSupervisorOptions();
+    await options;
     if (!live) {
       const why = S.mode === 'error' ? S.message : '';
       // The demo snapshot is only fetched when it's needed
@@ -426,6 +428,12 @@ window.HD = window.HD || {};
     renderHeader();
     show(location.hash.slice(1) || 'home');
     HD.data.refresh();
+    // options.json is as it was when the add-on started, so rates saved since come from the
+    // Supervisor. It's slow to answer, so the page is drawn first and only redone if they differ.
+    if (live) {
+      const before = ratesKey();
+      loadSupervisorOptions().then(() => { if (ratesKey() !== before) { show(current); HD.data.refresh(true); } });
+    }
     if (HD.doorbell) HD.doorbell.init();
     if (HD.tracker) HD.tracker.init();
     let dataAt = Date.now();

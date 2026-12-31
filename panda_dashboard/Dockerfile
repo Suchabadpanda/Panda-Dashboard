@@ -6,6 +6,12 @@ FROM nginx:1.27-alpine-slim
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY www/ /usr/share/nginx/html/
+# Name the scripts and stylesheets with a fingerprint of what's in them (app.js?v=3f2a…), so a
+# browser keeps them until an update changes them instead of re-checking all of them every time
+RUN cd /usr/share/nginx/html \
+ && v=$(find js css -type f | sort | xargs cat | md5sum | cut -c1-10) \
+ && sed -i -E "s#(src|href)=\"((js|css)/[^\"?]+)\"#\1=\"\2?v=$v\"#g" index.html \
+ && grep -q "js/app.js?v=$v" index.html
 # Runs as root before nginx starts (nginx image entrypoint hook)
 COPY rootfs-options.sh /docker-entrypoint.d/05-options.sh
 RUN chmod +x /docker-entrypoint.d/05-options.sh

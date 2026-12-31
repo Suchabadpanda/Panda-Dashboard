@@ -18,9 +18,10 @@ window.HD = window.HD || {};
   let data = null; let at = 0; let busy = null; let failed = false;
   const enabled = () => !!(C().carbon && C().carbon.postcode);
 
-  function load(force) {
-    if (!enabled() || busy) return busy || Promise.resolve();
-    if (!force && data && Date.now() - at < 30 * 60e3) return Promise.resolve();
+  // Resolves to true when it asked for a new forecast
+  function load() {
+    if (!enabled() || busy) return busy || Promise.resolve(false);
+    if (data && Date.now() - at < 30 * 60e3) return Promise.resolve(false);
     busy = (async () => {
       try {
         if (S().mode === 'demo') { data = HD.demo.carbon(); at = Date.now(); return; }
@@ -32,7 +33,7 @@ window.HD = window.HD || {};
         data = { region: j.data.shortname, rows: j.data.data.map((x) => ({ from: Date.parse(x.from), to: Date.parse(x.to), g: x.intensity.forecast, index: x.intensity.index, mix: x.generationmix })) };
         at = Date.now(); failed = false;
       } catch (e) { failed = true; console.warn('Carbon intensity unavailable', e); }
-    })().finally(() => { busy = null; });
+    })().then(() => true).finally(() => { busy = null; });
     return busy;
   }
 

@@ -139,6 +139,13 @@ HD.views = HD.views || {};
     });
   }
 
+  // The two panels fed by a forecast: drawn on their own when theirs arrives, not with the rest
+  function showPlan() { const pl = document.getElementById('plan'); if (pl) { HD.u.setHTML(pl, planHtml()); drawPlan(); } }
+  function showCarbon() {
+    const cb = document.getElementById('carbon');
+    if (cb && HD.carbon) { HD.u.setHTML(cb, HD.carbon.panelHtml()); HD.carbon.draw(document.getElementById('chart-carbon')); }
+  }
+
   // Headline figures above the charts: today's totals and what's happening now
   function kpisHtml() {
     const e = C().energy; const n = (id) => S().num(id);
@@ -197,16 +204,13 @@ HD.views = HD.views || {};
         ${HD.hpCycles && HD.hpCycles.enabled() ? '<section class="panel wide hpc-panel" id="hpc"></section>' : ''}
       </div>`;
       this.update(); this.redraw();
-      if (HD.battery) HD.battery.load().then(() => { if (document.getElementById('plan')) this.redraw(); });
-      if (HD.carbon) HD.carbon.load().then(() => { if (document.getElementById('carbon')) this.redraw(); });
     },
     redraw() {
-      drawToday(); drawDaily(); drawTank();
-      const pl = document.getElementById('plan'); if (pl) { HD.u.setHTML(pl, planHtml()); drawPlan(); }
-      const cb = document.getElementById('carbon'); if (cb && HD.carbon) { HD.u.setHTML(cb, HD.carbon.panelHtml()); HD.carbon.draw(document.getElementById('chart-carbon')); }
-      // Forecasts go stale: reload in the background on each data refresh (each is cached)
-      if (HD.battery) HD.battery.load();
-      if (HD.carbon) HD.carbon.load();
+      drawToday(); drawDaily(); drawTank(); showPlan(); showCarbon();
+      // Forecasts go stale: reload in the background on each data refresh (each is cached),
+      // and draw their panels again when they're in
+      if (HD.battery) HD.battery.load().then((fetched) => { if (fetched) showPlan(); });
+      if (HD.carbon) HD.carbon.load().then((fetched) => { if (fetched) showCarbon(); });
     },
     // Only the tank and heat pump cycling figures follow live states; the other charts redraw on data refresh
     update() {

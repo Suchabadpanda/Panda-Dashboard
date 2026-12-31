@@ -114,8 +114,11 @@ window.HD = window.HD || {};
     });
   }
 
-  async function refresh() {
-    if (data.loading) return;
+  // again: something the figures are worked out from has changed (the rates), so if a refresh
+  // is already running, run another after it
+  let again = false;
+  async function refresh(changed) {
+    if (data.loading) { again = again || changed === true; return; }
     data.loading = true;
     const jobs = [loadToday, loadYesterday, loadDaily, loadTemps];
     if (HD.damp && HD.damp.enabled()) jobs.push(function loadDamp() { return HD.damp.load(); });
@@ -125,6 +128,7 @@ window.HD = window.HD || {};
       if (HD.tariff.load) await HD.tariff.load().catch((e) => console.warn('Tariff history unavailable', e));
       await Promise.all(jobs.map((j) => Promise.resolve().then(j).catch((e) => console.warn(j.name, e)))); }
     finally { data.loading = false; }
+    if (again) { again = false; refresh(); return; }
     emit();
   }
 
