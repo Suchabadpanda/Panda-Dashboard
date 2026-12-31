@@ -1905,3 +1905,10 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .temp-legend { margin-top: 7px; }
   .alerts ul { max-height: 118px; }
 }
+
+/* Solar string check (Devices → Solar strings) */
+.pv-check { margin-top: 4px; }
+.pv-check td.bad { color: var(--critical, #b0483c); font-weight: 600; }
+.pv-check td.warn { color: var(--warning, #966600); font-weight: 600; }
+.pv-check td.ok { color: var(--good, #23795a); }
+.pv-panel .sub-head { margin-top: 18px; }

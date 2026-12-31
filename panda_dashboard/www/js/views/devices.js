@@ -137,6 +137,7 @@ HD.views = HD.views || {};
       body = `<div class="pv-cards">${cards}</div>
         <div id="chart-pv" class="chart-box"></div>
         ${compare}
+        ${HD.pvcheck ? HD.pvcheck.html() : ''}
         ${total != null ? `<p class="sub pv-total">Lifetime, all strings: <strong>${big(total)}</strong>${pv.list.every((x) => x.energy) ? ", from the inverter's own counters" : ''}.</p>` : ''}`;
     }
     return `<section class="panel wide pv-panel"><header><h2>Solar strings</h2>${seg}</header>${body}</section>`;

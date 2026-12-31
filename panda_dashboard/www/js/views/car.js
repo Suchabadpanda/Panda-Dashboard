@@ -572,6 +572,66 @@ HD.views = HD.views || {};
     </div>`;
   }
 
+  // ── Efficiency: miles per kWh by week and by temperature (carmiles.js) ──
+  let eff = null; let effAt = 0; let effTemps = false;
+  async function loadMiles() {
+    const wx = HD.tracker && HD.tracker.weather;
+    // Again when the tracker's temperatures come in after the first look
+    if (Date.now() - effAt < 3 * 3600e3 && (effTemps || !wx)) return;
+    effAt = Date.now(); effTemps = !!wx;
+    const ev = C().ev; const id = ev.lifetime || C().energy.totals.ev; const ts = nowTs();
+    const odoIds = sources().map((x) => x.odometer).filter(Boolean); const socIds = sources().map((x) => x.soc).filter(Boolean);
+    if (!id || !odoIds.length || !socIds.length) { eff = { none: true }; return; }
+    try {
+      const start = ts - 400 * 864e5; const today = new Date(ts).setHours(0, 0, 0, 0);
+      const out = (C().heatPump || {}).outdoorTemp || 'sensor.heat_pump_outdoor_temperature';
+      const [o, c, l] = await Promise.all([
+        HD.ha.stats(odoIds, start, ts, 'day', ['state', 'max']),
+        HD.ha.stats([id, guestIds().energy].filter(Boolean), start, ts, 'hour', ['change', 'state'], 400),
+        HD.ha.stats([...socIds, out], start, ts, 'hour', ['mean'], 400),
+      ]);
+      // Two sources can both follow the car: the higher odometer is the later one, and for the
+      // charge level the first source in the list that has the hour
+      const odo = new Map(); odoIds.forEach((x) => (o[x] || []).forEach((r) => { const v = toMiles(r.max ?? r.state, S().attr(x, 'unit_of_measurement')); const d = new Date(r.start + 3600e3).setHours(0, 0, 0, 0); if (v > 0 && !(odo.get(d) > v)) odo.set(d, v); }));
+      const level = new Map(); socIds.forEach((x) => (l[x] || []).forEach((r) => { if (r.mean != null && !level.has(r.start)) level.set(r.start, r.mean); }));
+      const guest = guestHours(id, c[id] || [], c[guestIds().energy]);
+      const charged = new Map((c[id] || []).map((r) => [r.start, Math.max(0, (r.change || 0) - (guest.get(r.start) || 0))]).filter(([, v]) => v > 0.02));
+      // Outdoor temperature by day: the tracker's, which goes back furthest, else Home Assistant's
+      const temps = new Map(); const byDay = new Map();
+      (l[out] || []).forEach((r) => { if (r.mean == null) return; const d = new Date(r.start).setHours(0, 0, 0, 0); const x = byDay.get(d) || [0, 0]; x[0] += r.mean; x[1] += 1; byDay.set(d, x); });
+      byDay.forEach(([t, n], d) => { if (n >= 12) temps.set(d, t / n); });
+      ((wx && wx.temps) || []).forEach(([d, t]) => temps.set(Date.parse(`${d}T00:00:00`), t));
+      eff = HD.carMiles.work({ odo, soc: [...level].sort((a, b) => a[0] - b[0]), charged, temps, pack: ev.batteryKwh, loss: ev.chargeLoss, today }) || { none: true };
+    } catch (e) { console.warn('Car efficiency unavailable', e); effAt = Date.now() - 2.9 * 3600e3; }
+  }
+  const per = (v) => (v == null ? '–' : `${v.toFixed(1)} <small>mi/kWh</small>`);
+  function milesHtml() {
+    if (!eff) return '<p class="sub">Loading…</p>';
+    if (eff.none || !eff.all.per) return "<p class=\"sub\">Needs a few days of the car's mileage and charge level in Home Assistant's statistics.</p>";
+    const m = eff; const best = Math.max(...m.bands.map((b) => b.per), 0);
+    const now = m.month.per || m.all.per;
+    const cold = m.bands[0]; const mild = m.bands[m.bands.length - 1];
+    const said = m.bands.length > 1 && mild.per > cold.per ? `${/^\d/.test(cold.name) ? `At ${cold.name}` : cold.name} it does ${Math.round((1 - cold.per / mild.per) * 100)}% fewer miles to the kWh than at ${mild.name}.` : '';
+    return `<div class="totals"><dl class="kv plan-kv totals-kv">
+        <div><dt>Last 30 days</dt><dd>${per(m.month.per)}</dd></div>
+        <div><dt>Since ${HD.u.fmt(m.since, { day: 'numeric', month: 'short', year: '2-digit' })}</dt><dd>${per(m.all.per)}</dd></div>
+        <div><dt>Full battery, as now</dt><dd>${Math.round(now * m.pack)} mi</dd></div>
+        <div><dt>Miles, last 30 days</dt><dd>${Math.round(m.month.miles).toLocaleString()}</dd></div>
+      </dl>
+      ${m.bands.length ? `<div class="vs-bars" title="By the day's average outdoor temperature">${m.bands.map((b) => `<div class="vs-row ev"><span class="vs-name">${esc(b.name)}</span><span class="vs-track"><span class="vs-fill" style="width:${((b.per / best) * 100).toFixed(0)}%"></span></span><span class="vs-val">${b.per.toFixed(1)}<small>${Math.round(b.miles)} mi</small></span></div>`).join('')}
+        ${said ? `<p class="sub">${said}</p>` : ''}</div>` : '<p class="sub">By temperature: needs more days with an outdoor temperature.</p>'}</div>`;
+  }
+  function drawMiles() {
+    const box = document.getElementById('chart-miles'); if (!box) return;
+    const w = eff && eff.weeks ? eff.weeks.slice(-26) : []; box.hidden = w.length < 2; if (box.hidden) return;
+    HD.chart.bars(box, {
+      label: 'Miles per kWh by week', height: 190, categories: w.map((x) => HD.u.fmt(x.week, { day: 'numeric', month: 'short' })),
+      tipLabels: w.map((x) => `Week of ${HD.u.fmt(x.week, { day: 'numeric', month: 'short' })}`), format: (v, tick) => (tick ? `${v}` : `${v.toFixed(1)} mi/kWh`),
+      series: [{ name: 'Miles per kWh', values: w.map((x) => x.per), color: 'var(--s-battery)' }],
+      tipExtra: (i) => `<div class="tip-note">${Math.round(w[i].miles)} miles, ${kwh(Math.max(0, w[i].kwh), 0)}${w[i].temp != null ? `, ${Math.round(w[i].temp)}° outside` : ''}${w[i].per == null ? '. Too few miles to say' : ''}</div>`,
+    });
+  }
+
   // ── Versus petrol: what the same miles would have cost in a petrol car ──
   // config.ev.compare = { name, mpg (UK), petrolPence (per litre), since: 'YYYY-MM-DD',
   // startMiles }. Miles come from the odometer, the EV cost is the lifetime charging cost
@@ -1198,6 +1258,7 @@ HD.views = HD.views || {};
           <div id="car-plan" class="charge-block"></div><div id="car-solar"></div><div id="car-history" class="charge-block"></div></section>
         <section class="panel wide"><header><h2>Charging, last 30 days</h2><p id="ev-summary"></p></header><div id="chart-ev" class="chart-box"></div></section>
         <section class="panel wide"><header><h2>Charging totals</h2><p>Your car, lifetime and by year, from the Wall Connector</p></header><div id="car-totals"></div></section>
+        <section class="panel wide"><header><h2 title="Worked out from the battery, so preconditioning, sentry and standing are included. Charging away from home is found from the charge level.">Efficiency</h2><p>Miles for each kWh from the battery, by week</p></header><div id="car-miles"></div><div id="chart-miles" class="chart-box"></div></section>
         ${C().ev && C().ev.compare ? `<section class="panel wide"><header><h2>Versus petrol</h2><p>${petrolSub()}</p></header><div id="car-petrol"></div></section>` : ''}
       </div>`;
       this.update(); this.redraw();
@@ -1211,11 +1272,13 @@ HD.views = HD.views || {};
       HD.u.setHTML(document.getElementById('car-solar'), solarHintHtml());
       HD.u.setHTML(document.getElementById('car-history'), historyHtml());
       HD.u.setHTML(document.getElementById('car-totals'), totalsHtml());
+      HD.u.setHTML(document.getElementById('car-miles'), milesHtml());
       const vp = document.getElementById('car-petrol'); if (vp) HD.u.setHTML(vp, petrolHtml());
     },
     redraw() {
       drawHistory();
-      Promise.all([loadHistory(), loadForecast(), loadTotals()]).then(() => { this.update(); if (history && history.guestDays.size) drawHistory(); });
+      drawMiles();
+      Promise.all([loadHistory(), loadForecast(), loadTotals(), loadMiles()]).then(() => { this.update(); drawMiles(); if (history && history.guestDays.size) drawHistory(); });
     },
   };
 })();

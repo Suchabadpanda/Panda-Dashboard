@@ -12,6 +12,8 @@
  * HD.tracker.cop → { today, yesterday, month, year, design, hotWater, heating, eta, metered, meteredFrom } or null
  * HD.tracker.weather → the heat pump against the weather: { perDegree (kWh a day more per °C colder),
  *   week (mean outdoor °C of the last 7 whole days), weekKwh (its kWh a day then), warmDay } or null
+ *   and `temps`, [['YYYY-MM-DD', mean outdoor °C]] for the last 400 days
+ * HD.tracker.driftAlerts() → what the tracker's drift watch found (0.63.0 on), for Attention
  * HD.tracker.income → today's extra income (Axle events etc.) { gbp, entries, pending, estimated, netAfter } or null
  * HD.tracker.incomeYesterday → the same for yesterday (from /api/income's entries) or null
  */
@@ -22,7 +24,7 @@ window.HD = window.HD || {};
   let base = null;          // the tracker's ingress path, once found
   let slug = null;          // its add-on id, for a link to it
   let tried = 0;            // when the last look-up that found nothing ran
-  const state = { cop: null, weather: null, income: null, incomeYesterday: null, loadedAt: 0 };
+  const state = { cop: null, weather: null, drift: [], income: null, incomeYesterday: null, loadedAt: 0 };
 
   // The last figures and the tracker's address are kept in this browser, so the card shows
   // at once when the page opens (with its "Updated" time) while fresh ones load, and the
@@ -34,12 +36,12 @@ window.HD = window.HD || {};
       if (!saved) return;
       if (saved.base && !base) { base = saved.base; slug = saved.slug || null; }
       if (saved.loadedAt && new Date(saved.loadedAt).toDateString() === new Date().toDateString() && !state.cop) {
-        Object.assign(state, { cop: saved.cop || null, weather: saved.weather || null, income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
+        Object.assign(state, { cop: saved.cop || null, weather: saved.weather || null, drift: saved.drift || [], income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
       }
     } catch (e) { /* storage blocked or damaged: start afresh */ }
   }
   function save() {
-    try { localStorage.setItem(LS, JSON.stringify({ base, slug, cop: state.cop, weather: state.weather, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(LS, JSON.stringify({ base, slug, cop: state.cop, weather: state.weather, drift: state.drift, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
   }
   function forgetBase() {
     base = null;
@@ -106,7 +108,8 @@ window.HD = window.HD || {};
     const days = (h.points || []).filter((p) => p.day >= first && p.day < today && p.temperature != null && p.kwh != null);
     if (days.length < 5) return null;
     const mean = (k) => days.reduce((a, p) => a + p[k], 0) / days.length;
-    return { perDegree: h.per_degree_colder_kwh, week: mean('temperature'), weekKwh: mean('kwh'), warmDay: h.warm_day_kwh ?? null };
+    const temps = (h.points || []).slice(-400).filter((p) => p.temperature != null).map((p) => [p.day, p.temperature]);
+    return { temps, perDegree: h.per_degree_colder_kwh, week: mean('temperature'), weekKwh: mean('kwh'), warmDay: h.warm_day_kwh ?? null };
   }
   async function heatingFigures() {
     const day = new Date().toDateString();
@@ -116,12 +119,28 @@ window.HD = window.HD || {};
     if (!heat.eff) heatAt = 0;    // not worked out yet: ask again next time
     return heat;
   }
+  // The drift watch changes once a day; a tracker from before 0.63.0 has none
+  let driftFor = null; let driftAt = 0; let driftList = [];
+  async function driftFigures() {
+    const day = new Date().toDateString();
+    if (driftFor === day && Date.now() - driftAt < 3600e3) return driftList;
+    try {
+      const d = await getJson('/api/drift');
+      driftList = (d.checks || []).filter((c) => c.tripped).map((c) => ({ name: c.name, direction: c.direction, change: Math.abs(c.change), unit: c.unit, digits: c.digits }));
+      driftFor = day; driftAt = Date.now();
+    } catch (e) { driftList = []; driftFor = day; driftAt = Date.now(); }
+    return driftList;
+  }
+  function driftAlerts() {
+    return state.drift.map((c) => ['gauge', `${c.name} has drifted ${c.direction} ${c.change.toFixed(c.digits)}${c.unit ? (c.unit === '%' ? '%' : ` ${c.unit}`) : ''} in the last week. See Drift watch in the Energy Tracker.`, 'info']);
+  }
   async function loadNow() {
     if (HD.config.tracker === false) return;
-    if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.weather = HD.demo.trackerWeather || null; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
+    if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.weather = HD.demo.trackerWeather || null; state.drift = HD.demo.trackerDrift || []; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
     if (S().mode !== 'live' || !(await findTracker())) { retrySoon(); return; }
     try {
-      const [today, heating, extra] = await Promise.all([getJson('/api/today'), heatingFigures(), getJson('/api/income').catch(() => null)]);
+      const [today, heating, extra, drift] = await Promise.all([getJson('/api/today'), heatingFigures(), getJson('/api/income').catch(() => null), driftFigures()]);
+      state.drift = drift;
       // Yesterday's extra income: the entries for that day (amount null = not measured yet)
       const yKey = yesterdayKey();
       const yRows = extra && Array.isArray(extra.entries) ? extra.entries.filter((e) => e.day === yKey) : [];
@@ -240,7 +259,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
+  HD.tracker = { init, load, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

@@ -453,6 +453,24 @@ window.HD = window.HD || {};
     for (let i = 0; i <= days; i++) { const ts = DAY0 - (days - i) * 864e5; out.push({ start: ts, end: ts + 864e5, state: +(end - (days - i) * 30.5).toFixed(1) }); }
     return out;
   }
+  // Charge level by the hour, to go with the demo's charging and mileage (made up: worse in the cold)
+  function socHourly() {
+    const id = HD.config.energy.totals.ev; const rows = new Map(evHourly(D0).map((r) => [r.start, r.change || 0])); const pack = HD.config.ev.batteryKwh;
+    const days = Math.round((DAY0 - D0) / 864e5); const bought = [...rows.values()].reduce((a, v) => a + v, 0) * 0.9 || DAILY[id].reduce((a, v) => a + v, 0) * 0.9;
+    const a = bought / days; let kwh = pack * 0.55; const out = [];
+    for (let t = D0; t < DAY0; t += 3600e3) {
+      const h = new Date(t).getHours(); kwh += (rows.get(t) || 0) * 0.9;
+      if (h === 8 || h === 17) kwh -= (a / 2) * (1 - 0.018 * (demoTemp(t) - 11));
+      out.push({ start: t, end: t + 3600e3, mean: Math.round(Math.max(3, Math.min(100, (kwh / pack) * 100))) });
+    }
+    return out;
+  }
+  const demoTemp = (ts) => 11 + 5 * Math.sin(ts / 864e5 / 4.2);
+  // Solar string check: a steady roof, and a ground mount that has lost a third in the last week
+  function pvCheck() {
+    const mk = (n, kwp, ideal, share, fault) => ({ name: n, lastYear: [], days: Array.from({ length: 44 }, (_, i) => { const sun = ideal * kwp * (0.35 + 0.65 * Math.abs(Math.sin(i * 2.4))); return { day: DAY0 - (44 - i) * 864e5, ideal: sun, made: sun * share * (0.95 + 0.1 * Math.abs(Math.sin(i * 1.3))) * (fault && i > 37 ? 0.62 : 1) }; }) });
+    return [mk('Roof', 4.7, 3.4, 0.82, false), mk('Ground mount', 1.62, 3.8, 0.7, true)];
+  }
   // Hourly forecast for the solar hint: a sunny spell tomorrow
   function forecast() {
     const out = [];
@@ -632,7 +650,8 @@ window.HD = window.HD || {};
     const start = Date.parse(msg.start_time);
     msg.statistic_ids.forEach((id) => {
       const pvn = (id.match(/pv([12])_accumulated_energy$/) || [])[1];
-      if (msg.period === 'month' && USES[id]) res[id] = [{ start: Date.parse(`${USES[id].from}T00:00:00`), change: 0 }];
+      if (msg.period === 'hour' && (HD.config.ev.car.sources || []).some((x) => x.soc === id)) res[id] = socHourly();
+      else if (msg.period === 'month' && USES[id]) res[id] = [{ start: Date.parse(`${USES[id].from}T00:00:00`), change: 0 }];
       else if (msg.period === 'hour' && USES[id]) res[id] = useRows(id, start, Date.parse(msg.end_time));
       else if (pvn) res[id] = pvRows(Number(pvn), start, msg.period);
       else if (/^sensor\.garage_(temperature|humidity)$/.test(id) && (msg.period === 'day' || (msg.period === 'hour' && start < DAY0 - 864e5))) res[id] = garageHistory(id, start, msg.period);
@@ -661,7 +680,9 @@ window.HD = window.HD || {};
     washerLast: { start: SNAP - 864e5 - 3 * 3600e3, end: SNAP - 864e5 - 3 * 3600e3 + 68 * 60e3 },   // yesterday's wash; this one is still running
     trackerIncomeYesterday: { gbp: 3.10, entries: 1, pending: 0, estimated: false },
     trackerIncome: { gbp: 1.85, entries: 1, pending: 0, estimated: true, netAfter: null },
-    trackerWeather: { perDegree: 1.05, week: 13.2, weekKwh: 6.1, warmDay: 2.4 },
+    trackerDrift: [{ name: 'Always-on load', direction: 'up', change: 62, unit: 'W', digits: 0 }],
+    pvCheck,
+    trackerWeather: { temps: Array.from({ length: 40 }, (_, i) => { const t = DAY0 - (40 - i) * 864e5; const d = new Date(t); return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, +demoTemp(t).toFixed(1)]; }), perDegree: 1.05, week: 13.2, weekKwh: 6.1, warmDay: 2.4 },
     trackerCop: { today: 4.42, todayKwh: 7.1, todayHeat: 31, heating: 4.47, hotWater: 4.76, yesterday: 2.9, month: 3.63, year: 3.41, design: 3.78, eta: 0.495, measured: true, metered: true, meteredFrom: '2026-12-08' },
     start() {
       HD.store.states = buildStates();

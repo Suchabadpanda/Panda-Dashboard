@@ -676,6 +676,8 @@ HD.views = HD.views || {};
     if (S().state(HD.config.heatPump.legionella) === 'on') alerts.push(['flame', 'Legionella cycle running', 'info']);
     alerts.push(...HD.heatpump.pressureAlerts());
     if (HD.battery) alerts.push(...HD.battery.alerts());
+    if (HD.pvcheck) alerts.push(...HD.pvcheck.alerts());
+    if (HD.tracker) alerts.push(...HD.tracker.driftAlerts());
     if (HD.doorbell) alerts.push(...HD.doorbell.alerts());
     if (HD.dishwasher) alerts.push(...HD.dishwasher.alerts());
     if (HD.vacuum && HD.vacuum.alerts) alerts.push(...HD.vacuum.alerts());

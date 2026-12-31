@@ -206,7 +206,8 @@ HD.config = {
     session: 'sensor.tesla_wall_connector_session_energy',
     lifetime: 'sensor.tesla_wall_connector_energy',
     voltage: 'sensor.tesla_wall_connector_grid_voltage',
-    batteryKwh: 75,              // usable pack size, for "kWh to full" estimates
+    batteryKwh: 75,              // usable pack size, for "kWh to full" estimates and Car → Efficiency
+    // chargeLoss: 0.1,          // share lost between the wall and the battery, for Car → Efficiency
     // chargeStop: '05:45',      // when an automation stops home charging: the time-to-full line then
                                  // also says how full the car will be by then
     // chargerSince: '2025-01-07',  // when the Wall Connector went in: charging from before Home Assistant

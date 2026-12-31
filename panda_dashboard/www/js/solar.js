@@ -113,5 +113,5 @@ window.HD = window.HD || {};
     return [...data.hours].filter(([t]) => t >= dayStart && t < dayStart + DAY).sort((a, b) => a[0] - b[0]).map(([t, v]) => [t + H / 2, v]);
   }
 
-  HD.solar = { enabled, load, hour, today, tomorrow, points, learn, expected };
+  HD.solar = { enabled, place, load, hour, today, tomorrow, points, learn, expected };
 })();

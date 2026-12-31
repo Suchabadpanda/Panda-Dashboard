@@ -129,6 +129,11 @@ changes the amount; `false` turns it off.
 fetches the regional forecast from the GB Carbon Intensity API (api.carbonintensity.org.uk);
 only the postcode district is sent.
 
+## Drift watch
+
+With the Energy Tracker add-on 0.63.0 or later, anything its drift watch finds (heat pump use or COP,
+always-on load, a room, water pressure, the battery) is listed in Home's Attention.
+
 ## Solar forecast
 
 Home's roof shows today's solar so far beside the total expected for the day, with a bar (after dark,
@@ -151,6 +156,18 @@ account). Your home's position is sent to it, rounded to about 1 km; leave `sola
 nothing is sent. What each string makes of that sunlight is learned from its own last 28 days, hour
 by hour, so shade and a tilt that's a little out are allowed for. On dull winter days expect it to
 be out by a third or so either way.
+
+**String check**, under Solar strings on Devices, sets what each string made each day against the
+sunlight that fell on it. The forecast can't point out a loss, as it learns from the last 28 days and
+gets used to it.
+
+- **Sudden:** the last 5 days with enough sun against the weeks before. It trips when a string is 30%
+  down and also worse than any 5 days in a row of those weeks, as shade alone moves it about.
+- **Slow:** the last 4 weeks against the same weeks last year, once there are readings from then. 10%
+  down suggests dirt or grown shade. That year's sunlight comes from Open-Meteo's past forecasts.
+- Either one is also listed in Home's Attention. All strings down together is said as that.
+- When panels are added or moved, change the string's `kwp` and give it `since: '2027-02-01'`, the day
+  it changed, so days before aren't compared. `solarForecast.check: false` turns the check off.
 
 ## Home: shortcuts and cards
 
@@ -371,6 +388,19 @@ max: 5
 #    data:
 #      value: 20
 ```
+
+## Car: efficiency
+
+The Car page's **Efficiency** panel shows miles per kWh by week, and by how cold the day was. The energy
+is what left the car's battery: the fall in its charge level plus what went in, so preconditioning,
+sentry and standing are included.
+
+- It needs the car's `odometer` and `soc` sensors in Home Assistant's long-term statistics, and starts
+  when those do. `ev.batteryKwh` has to be right, as every figure is scaled by it.
+- What went in is the Wall Connector's kWh less `ev.chargeLoss` (0.1), without guests' cars. A rise in
+  the charge level while it gave nothing is counted as charging away from home.
+- Temperatures come from the Energy Tracker, else from `heatPump.outdoorTemp`.
+- A week needs 20 miles, and a temperature band 60, to be shown.
 
 ## Washing machine
 

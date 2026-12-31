@@ -143,6 +143,7 @@ window.HD = window.HD || {};
     data.loading = true;
     const jobs = [loadToday, loadYesterday, loadDaily, loadTemps];
     if (HD.damp && HD.damp.enabled()) jobs.push(function loadDamp() { return HD.damp.load(); });
+    if (HD.pvcheck && HD.pvcheck.enabled()) jobs.push(function loadStringCheck() { return HD.pvcheck.load(); });
     if (HD.battery) jobs.push(function loadBatteryPlan() { return HD.battery.load(); });
     // Each request gives up after 30 s (HD.ha.stats), so this can't stay "loading" for good
     try {
