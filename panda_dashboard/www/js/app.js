@@ -140,7 +140,25 @@ window.HD = window.HD || {};
         <td>${rows.length > 1 ? `<button type="button" class="row-del" data-del="${i}" aria-label="Remove this row">×</button>` : ''}</td>
       </tr>`).join('')}</tbody></table>`;
     const where = document.getElementById('set-tariff-where');
+    const own = !fromTracker();
+    document.getElementById('settings').querySelectorAll('.tariff-name, #tariff-add').forEach((el) => { el.hidden = !own; });
+    document.getElementById('tariff-save').textContent = own ? 'Save tariff' : 'Save gas rate';
+    if (!own) { box.innerHTML = trackerTariffHtml(); where.textContent = ''; return; }
     where.textContent = 'Each row applies from its date until the next row. When your rates change, add a row instead of editing the old one, so past months keep the prices you paid.';
+  }
+
+  // With the Energy Tracker's rates in use: what they are, and where to change them
+  const fromTracker = () => HD.config.tariffSource === TRACKER;
+  function trackerTariffHtml() {
+    const rows = HD.config.tariffs; const now = HD.tariff.rowAt(Date.now()); const i = rows.indexOf(now);
+    const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const date = (iso) => HD.u.fmt(`${iso}T00:00:00`, { day: 'numeric', month: 'short', year: 'numeric' });
+    const one = (r, label) => `<div class="tariff-now"><p><b>${esc(r.name || 'Tariff')}</b> <small>${label}</small></p>
+      <dl class="kv">${r.bands.map((b) => `<div><dt>${hm(b.s)}–${hm(b.e)}</dt><dd>${pen(b.p)}p</dd></div>`).join('')}
+        <div><dt>Export</dt><dd>${pen(r.export)}p</dd></div><div><dt>Standing charge</dt><dd>${pen(r.standing)}p a day</dd></div></dl></div>`;
+    const panel = HD.tracker && HD.tracker.panel;
+    return `${one(now, `since ${date(now.from)}`)}${rows.slice(i + 1).map((r) => one(r, `from ${date(r.from)}`)).join('')}
+      <p class="note">These come from the Energy Tracker, so a change only needs entering there: ${panel ? `<a href="${esc(HD.ha.baseUrl() + panel)}" target="_top">open Energy Tracker</a>` : 'open Energy Tracker'}, then Settings, Tariff rates. This dashboard follows within 15 minutes.</p>`;
   }
 
   function readTariffEditor() {
@@ -180,13 +198,22 @@ window.HD = window.HD || {};
     return a && a.slug;
   }
 
+  // The add-on's options as the Supervisor stores them. They replace the whole set, so the
+  // gas rate always goes along with the tariffs.
+  const optionRows = (rows) => rows.map((t) => ({ from: t.from, off_peak: +t.offPeak.toFixed(5), peak: +t.peak.toFixed(5), export: +t.export.toFixed(5), standing: +t.standing.toFixed(5), off_peak_start: t.offPeakStart, off_peak_end: t.offPeakEnd }));
+  const postOptions = (slug, name, rows, gas) => HD.ha.callWS({
+    type: 'supervisor/api', endpoint: `/addons/${slug}/options`, method: 'post',
+    data: { options: { tariff_name: name, tariffs: optionRows(rows), ...(gas ? { gas_rate: +gas.rate.toFixed(5), boiler_efficiency: +gas.efficiency.toFixed(3) } : {}) } },
+  });
+
   async function saveTariff() {
     const where = document.getElementById('set-tariff-where');
     let rows;
     let gas;
-    try { rows = readTariffEditor(); gas = readGasEditor(); } catch (e) { where.textContent = e.message; return; }
-    const name = document.getElementById('tariff-name').value.trim();
-    HD.config.tariffs = rows; HD.config.tariffName = name;
+    const own = !fromTracker();
+    try { rows = own ? readTariffEditor() : HD.config.tariffs; gas = readGasEditor(); } catch (e) { where.textContent = e.message; return; }
+    const name = own ? document.getElementById('tariff-name').value.trim() : HD.config.tariffName;
+    if (own) { HD.config.tariffs = rows; HD.config.tariffName = name; }
     setGas(gas);
     renderTariffEditor(rows);
     let saved = 'in this browser';
@@ -194,19 +221,17 @@ window.HD = window.HD || {};
       try {
         const slug = await addonSlug();
         if (slug) {
-          await HD.ha.callWS({
-            type: 'supervisor/api', endpoint: `/addons/${slug}/options`, method: 'post',
-            data: { options: { tariff_name: name, tariffs: rows.map((t) => ({ from: t.from, off_peak: +t.offPeak.toFixed(5), peak: +t.peak.toFixed(5), export: +t.export.toFixed(5), standing: +t.standing.toFixed(5), off_peak_start: t.offPeakStart, off_peak_end: t.offPeakEnd })), ...(gas ? { gas_rate: +gas.rate.toFixed(5), boiler_efficiency: +gas.efficiency.toFixed(3) } : {}) } },
-          });
+          await postOptions(slug, name, rows, gas);
           saved = 'in Home Assistant';
-          HD.config.tariffSource = 'add-on Configuration tab';
+          if (own) HD.config.tariffSource = 'add-on Configuration tab';
         }
       } catch (e) { console.warn('Could not save to the add-on', e); }
     }
     // Keep a copy in this browser too, as a fallback if Home Assistant can't be asked
     try { localStorage.setItem('hd.tariffs', JSON.stringify({ name, rows, gas })); } catch (e) { /* ignore */ }
+    const what = own ? 'Tariff' : 'Gas rate';
     where.textContent = `Saved ${saved}${saved === 'in this browser' ? ' only — other devices keep their own rates' : ', for every device'}.`;
-    toast(`Tariff saved ${saved}`);
+    toast(`${what} saved ${saved}`);
     HD.data.refresh(true);
     scheduleUpdate();
   }
@@ -363,6 +388,7 @@ window.HD = window.HD || {};
   const SHIPPED = JSON.stringify([{ from: '2025-10-29', off_peak: 0.076, peak: 0.2666, export: 0.165, standing: 0.6, off_peak_start: 0, off_peak_end: 6 }]);
   function applyOptions(o, source) {
     if (o && +o.gas_rate > 0) setGas({ rate: +o.gas_rate, efficiency: +o.boiler_efficiency > 0 ? +o.boiler_efficiency : 0.9 });
+    if (fromTracker()) return false;   // the tracker's rates come first
     if (!o || !Array.isArray(o.tariffs) || !o.tariffs.length) return false;
     const norm = JSON.stringify(o.tariffs.map((t) => ({ from: t.from, off_peak: +t.off_peak, peak: +t.peak, export: +t.export, standing: +t.standing, off_peak_start: +t.off_peak_start, off_peak_end: +t.off_peak_end })));
     if (norm === SHIPPED && !o.tariff_name) return false;
@@ -378,8 +404,9 @@ window.HD = window.HD || {};
     try {
       const saved = JSON.parse(localStorage.getItem('hd.tariffs') || 'null');
       if (saved && Array.isArray(saved.rows) && saved.rows.length) {
-        HD.config.tariffs = saved.rows; if (saved.name) HD.config.tariffName = saved.name;
         if (saved.gas && saved.gas.rate > 0) setGas(saved.gas);
+        if (fromTracker()) return false;
+        HD.config.tariffs = saved.rows; if (saved.name) HD.config.tariffName = saved.name;
         HD.config.tariffSource = 'this browser';
         return true;
       }
@@ -399,17 +426,67 @@ window.HD = window.HD || {};
     try {
       const slug = await addonSlug(); if (!slug) return false;
       const info = await HD.ha.addonInfo(slug);
+      own = { slug, options: (info && info.options) || {} };
       return applyOptions(info && info.options, 'add-on Configuration tab');
     } catch (e) { return false; }   // not an admin, or not running under Supervisor
   }
 
+  // ── The Energy Tracker's rates: the ones used whenever it's installed ──
+  // Kept in this browser so a page opens with them, then asked for again. They're also copied
+  // into this add-on's options when those differ, for Panda Tray and for screens that can't
+  // ask the tracker (Home Assistant users who aren't administrators).
+  const TRACKER = 'Energy Tracker';
+  let own = null;   // this add-on: { slug, options }, once the Supervisor has answered
+  function useTracker(rows, name, slots) {
+    HD.tariff.setTracker(rows, slots);
+    HD.config.tariffName = name; HD.config.tariffSource = TRACKER;
+  }
+  function applySavedTracker() {
+    if (HD.config.tracker === false) return;
+    try {
+      const k = JSON.parse(localStorage.getItem('hd.rates') || 'null');
+      if (k && Array.isArray(k.rows) && k.rows.length && k.rows.every((r) => r.bands)) useTracker(k.rows, k.name, k.slots);
+    } catch (e) { /* storage blocked */ }
+  }
+  async function loadTrackerRates() {
+    if (!HD.tracker) return;
+    const periods = await HD.tracker.tariffs();
+    if (!periods) {                     // not answering: carry on with what there is; not installed: forget it
+      const there = await HD.ha.addon((x) => /(^|_)energy_tracker$/.test(x.slug)).catch(() => true);
+      if (!there) try { localStorage.removeItem('hd.rates'); } catch (e) { /* storage blocked */ }
+      return;
+    }
+    if (periods.some((p) => p.dynamic)) {   // half-hourly prices aren't bands: use this add-on's own rows
+      try { localStorage.removeItem('hd.rates'); } catch (e) { /* storage blocked */ }
+      return;
+    }
+    const rows = HD.tariff.trackerRows(periods);
+    let now = rows[0]; rows.forEach((r) => { if (Date.parse(`${r.from}T00:00:00`) <= Date.now()) now = r; });
+    useTracker(rows, now.name || '', periods.recorded);
+    try { localStorage.setItem('hd.rates', JSON.stringify({ rows, name: now.name || '', slots: periods.recorded })); } catch (e) { /* storage blocked */ }
+    if (!own || !HD.access.canControl()) return;
+    const o = own.options; const next = optionRows(rows);
+    if (o.tariff_name === HD.config.tariffName && JSON.stringify((o.tariffs || []).map((t) => next[0] && Object.fromEntries(Object.keys(next[0]).map((k) => [k, t[k]])))) === JSON.stringify(next)) return;
+    const gas = +o.gas_rate > 0 ? { rate: +o.gas_rate, efficiency: +o.boiler_efficiency > 0 ? +o.boiler_efficiency : 0.9 } : null;
+    await postOptions(own.slug, HD.config.tariffName, rows, gas)
+      .then(() => { own.options = { ...o, tariff_name: HD.config.tariffName, tariffs: next }; })
+      .catch((e) => console.warn("Could not copy the tracker's rates to the add-on", e));
+  }
+
   // The rates in use, to tell whether the Supervisor's differ from those the page opened with
   const ratesKey = () => JSON.stringify([HD.config.tariffs, HD.config.tariffName, HD.config.heatPump && HD.config.heatPump.gas]);
+  // Runs a load and, if it changed the rates in use, redraws the page and works the costs out again
+  async function withRates(load) {
+    const before = ratesKey();
+    await load();
+    if (ratesKey() !== before) { show(current); HD.data.refresh(true); }
+  }
 
   async function start() {
     applyLook(savedLook());
     document.title = HD.config.title;
     wireEvents();
+    if (!new URLSearchParams(location.search).has('demo') && !window.HD_FORCE_DEMO) applySavedTracker();
     const options = loadAddonOptions();   // while connecting, not before it
     S.on(scheduleUpdate);
     HD.data.on(() => { const v = HD.views[current]; if (v && v.redraw) steady(() => v.redraw()); scheduleUpdate(); });
@@ -430,14 +507,15 @@ window.HD = window.HD || {};
     HD.data.refresh();
     // options.json is as it was when the add-on started, so rates saved since come from the
     // Supervisor. It's slow to answer, so the page is drawn first and only redone if they differ.
-    if (live) {
-      const before = ratesKey();
-      loadSupervisorOptions().then(() => { if (ratesKey() !== before) { show(current); HD.data.refresh(true); } });
-    }
+    if (live) withRates(() => loadSupervisorOptions().then(loadTrackerRates)).catch((e) => console.warn('Rates', e));
     if (HD.doorbell) HD.doorbell.init();
     if (HD.tracker) HD.tracker.init();
     let dataAt = Date.now();
-    const refreshData = () => { if (document.hidden) return; dataAt = Date.now(); HD.data.refresh(); };
+    const refreshData = () => {
+      if (document.hidden) return;
+      dataAt = Date.now(); HD.data.refresh();
+      if (S.mode === 'live') withRates(loadTrackerRates).catch((e) => console.warn('Rates', e));   // asked at most every 15 min
+    };
     setInterval(refreshData, 5 * 60 * 1000);
     setInterval(() => { if (!document.hidden) renderHeader(); }, 20 * 1000);
     document.addEventListener('visibilitychange', () => {

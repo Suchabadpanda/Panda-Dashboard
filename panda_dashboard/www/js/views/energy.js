@@ -33,6 +33,7 @@ HD.views = HD.views || {};
         { name: 'House (− using)', short: 'House', points: flip(c[e.loadPower]), color: 'var(--s-load)' },
         { name: 'Battery (+ supplying)', short: 'Battery', points: flip(c[e.batteryPower]), color: 'var(--s-battery)' },
         { name: 'Solar', points: pts(c[e.pvPower]), color: 'var(--s-solar)', area: true },
+        ...(HD.solar && HD.solar.enabled() ? [{ name: 'Solar forecast', points: HD.solar.points(dayStart.getTime()), color: 'var(--s-solar)', dashed: true }] : []),
         { name: 'Grid (+ buying)', short: 'Grid', points: pts(c[e.gridPower]), color: 'var(--s-grid)' },
       ],
     });
@@ -157,7 +158,10 @@ HD.views = HD.views || {};
     const net = !d ? null : income != null ? income : -d.net;   // + = earned more than it cost
     const cheap = d && d.importKwh ? Math.round((d.offPeakKwh / d.importKwh) * 100) : null;
     const k = (cls, label, value, sub) => `<div class="kpi ${cls}"><span>${label}</span><b>${value}</b><small>${sub}</small></div>`;
-    return k('k-solar', 'Solar today', kwh(n(e.pvToday)), pv > 0.05 ? `${kw(pv)} now` : 'No sun now')
+    // What's still to come today, then (once the sun's down) tomorrow
+    const fc = HD.solar && HD.solar.today(); const next = HD.solar && HD.solar.tomorrow();
+    const sun = fc && fc.left > 0.05 ? ` · about ${kwh(fc.total)} by tonight` : next != null ? ` · about ${kwh(next)} tomorrow` : '';
+    return k('k-solar', 'Solar today', kwh(n(e.pvToday)), (pv > 0.05 ? `${kw(pv)} now` : 'No sun now') + sun)
       + k('k-load', 'House used', kwh(n(e.loadToday)), load != null ? `Using ${kw(load)} now` : '')
       + k('k-battery', 'Battery', pct(soc), bat > 0.05 ? `Charging ${kw(bat)}` : bat < -0.05 ? `Supplying ${kw(bat)}` : soc != null ? `Idle · ${(soc / 100 * cap).toFixed(1)} kWh stored` : '')
       + k(grid > 0.05 ? 'k-import' : 'k-export', 'Grid now', Math.abs(grid) > 0.05 ? kw(grid) : 'Balanced',
@@ -175,12 +179,12 @@ HD.views = HD.views || {};
       <div class="kpis" id="kpis"></div>
       <div class="panel-grid energy">
         <section class="panel wide">
-          <header><h2>Power today</h2><p>Shaded: ${String(t.offPeakStart).padStart(2, '0')}:00–${String(t.offPeakEnd).padStart(2, '0')}:00 at ${pence(t.offPeak)}. Above zero is power coming in (solar, grid buying, battery supplying); below zero is power going out (the house using it, the battery charging, selling to the grid).</p></header>
+          <header><h2>Power today</h2><p>Shaded: ${String(t.offPeakStart).padStart(2, '0')}:00–${String(t.offPeakEnd).padStart(2, '0')}:00 at ${pence(t.offPeak)}. Above zero is power coming in (solar, grid buying, battery supplying); below zero is power going out (the house using it, the battery charging, selling to the grid).${HD.solar && HD.solar.enabled() ? ' Sunlight forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.' : ''}</p></header>
           <div id="chart-power" class="chart-box"></div>
           <div id="chart-soc" class="chart-box"></div>
         </section>
         <section class="panel plan-panel">
-          <header><h2>Battery plan</h2><p>For the peak hours after the next cheap window. Estimated from the last 7 days' use (car charging left out) and the hourly cloud forecast.</p></header>
+          <header><h2>Battery plan</h2><p>For the peak hours after the next cheap window. Estimated from the last 7 days' use (car charging left out) and ${HD.solar && HD.solar.enabled() ? 'the solar forecast' : 'the hourly cloud forecast'}.</p></header>
           <div id="plan"></div>
           <div id="chart-plan" class="chart-box"></div>
         </section>
@@ -207,6 +211,7 @@ HD.views = HD.views || {};
     },
     redraw() {
       drawToday(); drawDaily(); drawTank(); showPlan(); showCarbon();
+      if (HD.solar) HD.solar.load().then((fetched) => { if (fetched) { drawToday(); showPlan(); this.update(); } });
       // Forecasts go stale: reload in the background on each data refresh (each is cached),
       // and draw their panels again when they're in
       if (HD.battery) HD.battery.load().then((fetched) => { if (fetched) showPlan(); });

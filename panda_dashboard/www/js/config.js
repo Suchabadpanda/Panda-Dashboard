@@ -158,6 +158,18 @@ HD.config = {
     ],
   },
 
+  // Solar forecast on the Energy page and in the battery plan, from Open-Meteo. It's sent your
+  // home's place, rounded to about 1 km. azimuth: 0 south, -90 east, 90 west; tilt from flat.
+  solarForecast: {
+    strings: [
+      { name: 'Roof', energy: 'sensor.sigen_inverter_pv1_accumulated_energy', kwp: 4.7, tilt: 35, azimuth: 0 },
+      { name: 'Ground mount', energy: 'sensor.sigen_inverter_pv2_accumulated_energy', kwp: 1.62, tilt: 35, azimuth: 0 },
+    ],
+  },
+
+  // The NAS card on Devices finds a Synology by itself; nas: false hides it, or set
+  // nas: { name, id, warm: 65, hot: 75, driveWarm: 50, driveHot: 60 } (°C).
+
   heatPump: {
     power: 'sensor.heat_pump_power_kw',
     // subtract: ['sensor.wall_connector_power'],   // other loads measured on the same circuit as
@@ -332,6 +344,8 @@ HD.config = {
     { name: 'Shut down PC', icon: 'power', press: 'button.pc_shutdown', confirm: 'Shut down the PC?', danger: true },
   ],
   devices: {
+    // Smart plugs, with what each uses and costs. `total`, `month` or `today` is its kWh counter
+    // (or name one with `energy`); its history comes from Home Assistant's statistics.
     plugs: [
       { name: 'Computer', switchSelect: 'select.sonoff_10026839a2_1', power: 'sensor.sonoff_10026839a2_power', today: 'sensor.sonoff_10026839a2_energy_day', month: 'sensor.sonoff_10026839a2_energy_month' },
       { name: 'Living room TV socket', switch: 'switch.sonoff_s60zbtpg', power: 'sensor.sonoff_s60zbtpg_power', total: 'sensor.sonoff_s60zbtpg_summation_delivered' },
@@ -339,6 +353,10 @@ HD.config = {
       { name: '2F landing socket', switch: 'switch.sonoff_s60zbtpg_2', power: 'sensor.sonoff_s60zbtpg_power_2' },
       // guard: 'dryer' asks twice before cutting the power while the tumble dryer is drying
       { name: 'Tumble dryer', switch: 'switch.tumble_dryer_plug', power: 'sensor.tumble_dryer_plug_power', today: 'sensor.tumble_dryer_plug_energy_day', month: 'sensor.tumble_dryer_plug_energy_month', guard: 'dryer' },
+    ],
+    // Things that report their own electricity but aren't on a plug: { name, icon, energy }
+    appliances: [
+      { name: 'Washing machine', icon: 'washer', energy: 'sensor.washing_machine_energy' },
     ],
     media: ['media_player.office_tv', 'media_player.living_room_tv'],
     washer: 'sensor.washing_machine_machine_state',

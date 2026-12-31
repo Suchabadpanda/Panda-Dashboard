@@ -17,9 +17,9 @@ Home Assistant over its WebSocket API.
 | **Home** | House cross-section with room temperature, humidity, presence, lights, AC and TV; weather drawn over the roof; live solar, battery, grid, heat pump and EV flows; battery card; today's kWh and £; front door camera with recent rings; heat pump COP; alerts; shortcuts (lights off, AC, wake/lock/mute/shut down PC) |
 | **Week** | Monday–Sunday timetable (shown when `week` is in config.js): work blocks from per-day start times kept in Home Assistant helpers, inside the flexible-hours window; routine blocks from config; events from every Home Assistant calendar, with anything that overlaps work ringed; this week with previous/next; a day-by-day agenda on phones |
 | **Rooms** | Floor plan switching between lights/presence (tap a room to switch its lights), temperatures, and the robot vacuum (where it is, rooms being cleaned, live Dreame map, pick rooms; how to clean: vacuum/mop/both, deep clean, CleanGenius, suction, mop wetness, route, passes, more settings); heating balance; 24 h room temperatures; AC: mode, target temperature, room temperature, and on tap fan speed, swing (up/down and left/right), preset, humidity in dry mode and the unit's own switches and selects (display, beeper, vane…) |
-| **Energy** | Power through the day with the cheap window shaded; battery charge; 30 days of grid import/export and solar vs use; hot water tank (temperature, heat pump mode and power, 24 h chart); battery plan for the peak hours after the next cheap window; regional grid carbon intensity with the greenest 3 hours |
+| **Energy** | Power through the day with the cheap window shaded and the solar forecast; what the panels should make by tonight and tomorrow; battery charge; 30 days of grid import/export and solar vs use; hot water tank (temperature, heat pump mode and power, 24 h chart); battery plan for the peak hours after the next cheap window; regional grid carbon intensity with the greenest 3 hours |
 | **Car** | Car drawing with doors, tyres, charge and climate; charge-now gauge and tonight's plan; spare-solar hint; recent charging sessions with cost and p/mile; 30 days of charging; lifetime and yearly charging totals with cost from the Energy Tracker's tariff history |
-| **Devices** | Smart plugs; dishwasher with programme picker; washing machine (start/pause/stop, temperature, spin, rinses); tumble dryer (checks for water tank, filter and errors, start/pause/stop, programme, energy and cost); SigenStor hardware; Home Assistant backups and storage; sensor batteries; solar strings (roof vs ground mount, daily and monthly bars, averages, per kWp) |
+| **Devices** | What each smart plug and appliance used and cost today, this week, month and year, with history charts; dishwasher with programme picker; washing machine (start/pause/stop, temperature, spin, rinses); tumble dryer (checks for water tank, filter and errors, start/pause/stop, programme, energy and cost); SigenStor hardware; health of Home Assistant and a Synology NAS; sensor batteries; solar strings (roof vs ground mount, daily and monthly bars, averages, per kWp) |
 
 ## Run it
 
@@ -80,8 +80,8 @@ positive when importing.
 
 Monthly costs, bills and payback live in the separate
 [Energy Tracker](https://github.com/Suchabadpanda/ha-energy-tracker) add-on. The dashboard prices
-today and the car's charging hour by hour; the Car page's charging totals use the tracker's tariff
-history when it's installed.
+today, the car's charging and each appliance hour by hour, with the tracker's tariffs when it's
+installed, so rates are entered once.
 
 `tools/ha_energy_export.py` writes a monthly CSV from Home Assistant's statistics with time-of-use
 pricing, for an Excel sheet or other tools:
@@ -106,7 +106,7 @@ panda_dashboard/www/       the dashboard itself
   js/charts.js            small SVG line/bar charts with tooltips
   js/demo.js              demo snapshot of the real house
   js/views/*.js           Home, Week, Rooms (+ plan.js floor plan), Energy, Car, Devices
-  js/*.js                 features: doorbell, vacuum, dishwasher, washer, dryer, heat pump, sky, Energy Tracker
+  js/*.js                 features: doorbell, vacuum, dishwasher, washer, dryer, appliances, heat pump, solar forecast, health, sky, Energy Tracker
   vendor/                 Barlow fonts and hls.js (doorbell fallback), so nothing loads from a CDN
 .github/workflows/        bumps the add-on version on each change
 tools/                monthly CSV exporter, preview bundler
@@ -116,6 +116,5 @@ tray/                 Panda Tray, the Windows tray app
 ## Ideas for next
 
 - Room-level heat-pump runtime vs outside temperature, to judge the radiator balancing
-- Solar forecast (Solcast / Forecast.Solar) on the power chart
 - Sigenergy EVAC charger and the 12 kW inverter's extra MPPTs once installed (list them in `energy.strings`)
 - Octopus/EDF tariff comparison using the same hourly import data

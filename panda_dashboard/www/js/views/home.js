@@ -650,6 +650,7 @@ HD.views = HD.views || {};
     if (HD.garage) alerts.push(...HD.garage.alerts());
     if (HD.washer) alerts.push(...HD.washer.alerts());
     if (HD.dryer) alerts.push(...HD.dryer.alerts());
+    if (HD.health) alerts.push(...HD.health.alerts());
     // Battery-powered sensors running low
     (HD.config.devices.sensorBatteries || []).forEach((id) => {
       const v = S().num(id);

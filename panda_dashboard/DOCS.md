@@ -5,7 +5,16 @@ Home Assistant session, so there is nothing to configure.
 
 ## Tariff
 
-Set your electricity rates on the **Configuration** tab. Each row applies from its `from`
+**With the Energy Tracker add-on installed** (0.61.0 or later is best), its tariffs are used and
+there is nothing to enter here: every period with its rates, whatever their number or times, the
+standing charge, export, rate changes still to come, and extra cheap half hours as they were
+charged. Change rates in the tracker (Settings, Tariff rates) and the dashboard follows within 15
+minutes. The tracker is found through the Supervisor, so an administrator has to open the
+dashboard; it then copies the rates into this add-on's Configuration, for other users and Panda
+Tray. Whatever is entered there is replaced. Half-hourly tariffs (Agile and the like) aren't used
+from the tracker. `tracker: false` in `config.js` keeps the two apart.
+
+**Without it**, set your electricity rates on the **Configuration** tab. Each row applies from its `from`
 date until the next row; add a new row when rates change rather than editing the old one,
 so earlier months keep the prices you actually paid. Rates are £ per kWh including VAT
 (7.6p is `0.076`), the standing charge is £ per day, and the cheap window is in whole hours
@@ -38,7 +47,10 @@ circuit. The card says underneath which method it used.
 
 **Short cycles** counts runs of `heatPump.shortRun` minutes or less (default 20) that the
 compressor restarts within `heatPump.shortRest` minutes (default 15). A short run followed by a
-long rest, such as the end of a hot water reheat, isn't counted. Three or more turn the figure amber.
+long rest, such as the end of a hot water reheat, isn't counted. Nor is one where the hot water
+(`heatPump.waterHeater`) started or finished around the stop: the compressor stopped to change over
+between the tank and the heating. The figure's tooltip says how many were left out. Three or more
+turn the figure amber.
 
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
 "Today so far" shows the net cost after that income (admins only — the tracker is found through
@@ -91,12 +103,73 @@ can control the dashboard only).
 
 On Energy, **Battery plan** works out how far the battery needs charging in the next cheap window
 to carry the house through the peak hours after it, from the last 7 days' use (car charging left
-out) and the weather entity's hourly cloud forecast. It's advice only; it doesn't change the
+out) and the solar forecast below, or the weather entity's hourly cloud forecast without one. It's advice only; it doesn't change the
 battery's settings. `energy.batteryReserve` (%) is what it keeps back (default 5).
 
 **Grid carbon** needs `carbon: { postcode: 'SW1A' }` (the first half of your postcode). It
 fetches the regional forecast from the GB Carbon Intensity API (api.carbonintensity.org.uk);
 only the postcode district is sent.
+
+## Solar forecast
+
+Energy shows what the panels should make: a dashed line on **Power today**, and the kWh expected by
+tonight and tomorrow. In `config.js`, one entry per string:
+
+```js
+solarForecast: {
+  strings: [
+    // energy: the string's lifetime kWh counter. tilt: degrees from flat.
+    // azimuth: the way it faces, 0 south, -90 east, 90 west
+    { name: 'Roof', energy: 'sensor.…', kwp: 4.7, tilt: 35, azimuth: -90 },
+  ],
+  // lat, lon: default is Home Assistant's home
+},
+```
+
+The sunlight comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for home use, no
+account). Your home's position is sent to it, rounded to about 1 km; leave `solarForecast` out and
+nothing is sent. What each string makes of that sunlight is learned from its own last 28 days, hour
+by hour, so shade and a tilt that's a little out are allowed for. On dull winter days expect it to
+be out by a third or so either way.
+
+## Smart plugs and appliances
+
+The first panel on Devices lists each plug and appliance with what it used and cost today, this
+week (from Monday), this month and this year, and its switch. **History**, or a tap on a name, opens
+charts by the hour, day or month in kWh or £.
+
+```js
+devices: {
+  plugs: [
+    { name: 'Computer', icon: 'pc', switch: 'switch.…', power: 'sensor.…', total: 'sensor.…' },
+  ],
+  appliances: [   // report their own electricity but aren't on a plug
+    { name: 'Washing machine', icon: 'washer', energy: 'sensor.washing_machine_energy' },
+  ],
+}
+```
+
+- The kWh come from one counter: `energy`, else `total`, `month` or `today`. It has to have
+  long-term statistics in Home Assistant, and figures start when those do. Counters that go back to
+  zero each day or month are fine. If one misbehaves, set `energy` to another.
+- An hour above `maxKw` (default 3.5) is taken as a counter glitch and left out.
+- Cost follows where the house's power came from in each hour, using `energy.totals` (`load`,
+  `import`, `discharge`): the grid at that hour's rate, the battery at the cheap rate, solar free.
+  Standing charge isn't included.
+- Switching asks first; `confirm: false` on a plug skips that.
+- Older days are kept in the browser, so the first opening on a new screen takes a few seconds longer.
+
+## Home Assistant and NAS health
+
+Devices has a card for each. **Home Assistant**: processor, memory, storage, backups, time since it
+started, repairs and updates waiting. Processor, memory and storage need an administrator. **NAS**: a
+Synology on Home Assistant's Synology DSM integration is found by itself: processor, memory,
+temperature, volumes and drives. A volume or drive that isn't healthy, or a NAS over 75 °C, also goes
+to Attention on Home.
+
+Options: `nas: { name: 'NAS', id: '…', warm: 65, hot: 75, driveWarm: 50, driveHot: 60 }` (°C; `id` is
+the start of its entity names). The temperatures are this dashboard's own defaults, not Synology's
+limits. `nas: false` hides the card.
 
 ## Look
 
@@ -302,7 +375,7 @@ dryer: {
 },
 ```
 
-The other entities are found from the `status` id (`sensor.<prefix>_machine_status`). On the Smart plugs card, `guard: 'dryer'` on the dryer's plug changes the confirmation while it's drying, because switching the plug off stops the dry mid-cycle.
+The other entities are found from the `status` id (`sensor.<prefix>_machine_status`). In the plugs list on Devices, `guard: 'dryer'` on the dryer's plug changes the confirmation while it's drying, because switching the plug off stops the dry mid-cycle.
 
 Notes:
 

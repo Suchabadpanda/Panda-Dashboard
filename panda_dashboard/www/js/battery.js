@@ -56,6 +56,7 @@ window.HD = window.HD || {};
 
   // Solar expected in the hour starting at ts (kWh)
   function solarAt(ts) {
+    const own = HD.solar && HD.solar.hour(ts); if (own != null) return own;
     const h = new Date(ts).getHours();
     const f = forecast && forecast.find((x) => Math.abs(Date.parse(x.datetime) - ts) < H / 2);
     if (f && f.cloud_coverage != null) return hist.pvBest[h] * (1 - 0.75 * Math.pow(f.cloud_coverage / 100, 3.4));
@@ -123,7 +124,7 @@ window.HD = window.HD || {};
     return {
       cap, soc, atStartPct: (atStart / cap) * 100, window: w, target, chargeKwh, chargeCost: chargeKwh * t.offPeak,
       sim, full, traceT, traceF, leftPct: (sim.e / cap) * 100, fullLeftPct: (full.e / cap) * 100,
-      forecastUsed: !!(forecast && forecast.length),
+      forecastUsed: !!(forecast && forecast.length) || !!(HD.solar && HD.solar.hour(w.end) != null),
     };
   }
 

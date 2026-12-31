@@ -73,7 +73,7 @@ window.HD = window.HD || {};
     lg.className = 'chart-legend';
     series.forEach((s) => {
       const i = document.createElement('span');
-      i.innerHTML = `<i style="background:${s.color}${s.dashed ? ';background:none;border-top:2px dashed ' + s.color + ';height:0' : ''}"></i>${s.name}`;
+      i.innerHTML = `<i ${s.dashed ? 'class="dashed" ' : ''}style="color:${s.color}"></i>${s.name}`;
       lg.appendChild(i);
     });
     container.appendChild(lg);

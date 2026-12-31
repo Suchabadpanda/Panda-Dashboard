@@ -91,6 +91,7 @@ window.HD = window.HD || {};
   let ws = null;
   let msgId = 1;
   const pending = new Map();
+  const subs = new Map();      // subscribe(): message id → callback
   let retry = 0;
   let authKind = '';
   let everLive = false;
@@ -118,6 +119,8 @@ window.HD = window.HD || {};
       if (!p) return;
       pending.delete(m.id);
       m.success ? p.resolve(m.result) : p.reject(new Error((m.error && m.error.message) || 'Request failed'));
+    } else if (m.type === 'event' && subs.has(m.id)) {
+      subs.get(m.id)(m.event);
     } else if (m.type === 'event' && m.id === entitySubId && m.event) {
       applyCompressed(m.event);
     } else if (m.type === 'event' && m.event && m.event.event_type === 'state_changed') {
@@ -147,6 +150,8 @@ window.HD = window.HD || {};
     if (HD.dishwasher && HD.dishwasher.extraIds) HD.dishwasher.extraIds().forEach((id) => ids.add(id));
     if (HD.trv) HD.trv.extraIds().forEach((id) => ids.add(id));
     if (HD.week) HD.week.extraIds().forEach((id) => ids.add(id));
+    if (HD.appliances) HD.appliances.extraIds().forEach((id) => ids.add(id));
+    if (HD.health) HD.health.extraIds().forEach((id) => ids.add(id));
     // Heat pump extras for Home's heat pump and COP cards (shown only if Home Assistant has them)
     if (HD.config.heatPump) {
       ids.add(HD.config.heatPump.flowRate || 'sensor.heat_pump_flow_rate');
@@ -285,7 +290,7 @@ window.HD = window.HD || {};
       ws.onerror = () => { if (!authed) { if (!everLive) store.setStatus('error', `Can't reach Home Assistant at ${baseUrl()}.`); resolve(false); } };
       ws.onclose = () => {
         pending.forEach((p) => p.reject(new Error('Connection closed')));
-        pending.clear();
+        pending.clear(); subs.clear();
         if (!refused && (authed || everLive)) reconnect();
       };
     });
@@ -334,6 +339,15 @@ window.HD = window.HD || {};
       if (msg.type === 'supervisor/api' && msg.method && msg.method !== 'get' && !access.canControl()) return viewOnly();
       if (msg.type === 'media_source/local_source/remove' && !access.canControl()) return viewOnly();
       return store.mode === 'demo' ? HD.demo.callWS(msg) : send(msg);
+    },
+    // Follow something Home Assistant reports as it changes: cb(event) for each. Resolves to
+    // a function that stops it. A lost connection ends it: subscribe again once live.
+    async subscribe(msg, cb) {
+      const id = msgId;   // the id send() is about to use
+      const sock = ws;
+      subs.set(id, cb);
+      try { await send(msg, 15000); } catch (e) { subs.delete(id); throw e; }
+      return () => { if (subs.delete(id) && ws === sock) send({ type: 'unsubscribe_events', subscription: id }).catch(() => {}); };
     },
     // The first installed add-on that matches (a function), from the Supervisor's list, or
     // undefined. The list is slow to come and is wanted several times as the page opens, so

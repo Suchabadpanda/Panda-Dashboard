@@ -18,6 +18,7 @@ window.HD = window.HD || {};
 (function () {
   const S = () => HD.store;
   let base = null;          // the tracker's ingress path, once found
+  let slug = null;          // its add-on id, for a link to it
   let tried = 0;            // when the last look-up that found nothing ran
   const state = { cop: null, income: null, incomeYesterday: null, loadedAt: 0 };
 
@@ -29,14 +30,14 @@ window.HD = window.HD || {};
     try {
       const saved = JSON.parse(localStorage.getItem(LS) || 'null');
       if (!saved) return;
-      if (saved.base && !base) base = saved.base;
+      if (saved.base && !base) { base = saved.base; slug = saved.slug || null; }
       if (saved.loadedAt && new Date(saved.loadedAt).toDateString() === new Date().toDateString() && !state.cop) {
         Object.assign(state, { cop: saved.cop || null, income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
       }
     } catch (e) { /* storage blocked or damaged: start afresh */ }
   }
   function save() {
-    try { localStorage.setItem(LS, JSON.stringify({ base, cop: state.cop, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(LS, JSON.stringify({ base, slug, cop: state.cop, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
   }
   function forgetBase() {
     base = null;
@@ -57,6 +58,7 @@ window.HD = window.HD || {};
     try {
       const a = await HD.ha.addon((x) => (want ? x.slug === want : /(^|_)energy_tracker$/.test(x.slug)));
       if (!a || a.state !== 'started') return null;
+      slug = a.slug;
       const info = await HD.ha.addonInfo(a.slug);
       base = info.ingress_entry ? info.ingress_entry.replace(/\/$/, '') : null;
     } catch (e) { base = null; }   // not an admin, or not under Supervisor
@@ -164,20 +166,25 @@ window.HD = window.HD || {};
   // The tracker's tariff history: every period with its import bands and VAT, back to
   // whenever they were entered (the dashboard's own tariffs only start in Oct 2025).
   // → [{ from (ms, local midnight), vat (multiplier), dynamic, bands: [{ s, e (minutes), p (£/kWh ex VAT) }] }]
+  // `recorded` on the list: past half hours not charged at the usual price, [[start s, p/kWh]]
   let tariffCache = null; let tariffAt = 0;
   async function tariffs() {
     if (HD.config.tracker === false || S().mode !== 'live') return null;
-    if (tariffCache && Date.now() - tariffAt < 6 * 3600e3) return tariffCache;
+    if (tariffCache && Date.now() - tariffAt < 15 * 60e3) return tariffCache;
     if (!(await findTracker())) return null;
     try {
       const res = await getJson('/api/tariffs');
       const mins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
-      tariffCache = (res.periods || []).map((p) => ({
+      const list = (res.periods || []).map((p) => ({
         from: Date.parse(`${p.effective_from}T00:00:00`), name: p.name, dynamic: p.dynamic || '', live: !!p.live_rates,
         vat: 1 + (Number(p.vat_percent) || 0) / 100,
+        // £, as charged: VAT goes on the standing charge but not on export
+        standing: ((Number(p.standing_charge_p_per_day) || 0) / 100) * (1 + (Number(p.vat_percent) || 0) / 100),
+        export: (Number(p.export_p_per_kwh) || 0) / 100, fixedUntil: p.fixed_until || null,
         bands: (p.import_bands || []).map((b) => ({ s: mins(b.start), e: mins(b.end), p: b.p_per_kwh / 100 })),
       })).filter((p) => Number.isFinite(p.from) && p.bands.length).sort((a, b) => a.from - b.from);
-      tariffAt = Date.now();
+      list.recorded = Array.isArray(res.recorded) ? res.recorded : [];
+      tariffCache = list; tariffAt = Date.now();
     } catch (e) { console.warn('Energy tracker tariffs unavailable', e); }
     return tariffCache && tariffCache.length ? tariffCache : null;
   }
@@ -192,7 +199,7 @@ window.HD = window.HD || {};
     return {
       periodAt,
       // A period following a live price sensor: the dashboard's live rate where it knows one
-      rate(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; if (p.live) { const r = HD.tariff.liveRate(ts); if (r != null) return r; } const b = band(p, ts); return b ? b.p * p.vat : null; },
+      rate(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; if (p.live) { const r = HD.tariff.liveRate(ts) ?? HD.tariff.recordedRate(ts); if (r != null) return r; } const b = band(p, ts); return b ? b.p * p.vat : null; },
       cheapest(ts) { const p = periodAt(ts); return p && !p.dynamic ? Math.min(...p.bands.map((b) => b.p)) * p.vat : null; },
       isCheap(ts) { const p = periodAt(ts); if (!p || p.dynamic) return null; if (p.live && HD.tariff.liveRate(ts) != null) return HD.tariff.isOffPeak(ts); const b = band(p, ts); return !!b && b.p === Math.min(...p.bands.map((x) => x.p)); },
     };
@@ -221,7 +228,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get loadedAt() { return state.loadedAt; },
+  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

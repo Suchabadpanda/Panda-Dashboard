@@ -1,13 +1,14 @@
 /*
- * Devices view: what isn't on the other pages — smart plugs and their use, the
- * dishwasher, the washing machine, the tumble dryer, the SigenStor hardware, sensor batteries and Home
- * Assistant's own housekeeping. (Lights, TVs and the PC are on Home and Rooms.)
+ * Devices view: what isn't on the other pages — smart plugs and appliances with what they
+ * use (appliances.js), the dishwasher, the washing machine, the tumble dryer, the SigenStor
+ * hardware, Home Assistant and the NAS (health.js), sensor batteries and the solar strings.
+ * (Lights, TVs and the PC are on Home and Rooms.)
  */
 window.HD = window.HD || {};
 HD.views = HD.views || {};
 
 (function () {
-  const { esc, kwh, pct, ago, until, icon } = HD.u;
+  const { esc, kwh, pct } = HD.u;
   const S = () => HD.store;
 
 
@@ -176,41 +177,8 @@ HD.views = HD.views || {};
     render();
   });
 
-  // ── Home Assistant's own storage (Supervisor host info, GB) ──
-  // Needs an admin user (the panel is admin-only), refreshed every 30 minutes.
-  let disk = null; let diskAt = 0;
-  async function loadDisk() {
-    if (Date.now() - diskAt < 30 * 60e3) return;
-    diskAt = Date.now();
-    try {
-      const h = await HD.ha.callWS({ type: 'supervisor/api', endpoint: '/host/info', method: 'get' });
-      if (h && h.disk_total) disk = { total: h.disk_total, used: h.disk_used, free: h.disk_free };
-    } catch (e) { disk = null; }   // not under Supervisor, or not an admin
-  }
-  function diskHtml() {
-    if (!disk) return '';
-    const p = Math.round((disk.used / disk.total) * 100);
-    const cls = disk.free < 3 ? 'low' : disk.free < 6 ? 'mid' : '';
-    return `<div class="disk ${cls}"><dt>Storage</dt><dd>${disk.free.toFixed(1)} GB free <small>of ${Math.round(disk.total)} GB</small></dd>
-      <i class="bat-meter" role="img" aria-label="${p}% used"><b style="width:${p}%"></b></i></div>`;
-  }
-
   function html() {
     const d = HD.config.devices;
-    const plugRows = d.plugs.map((p) => {
-      const sw = p.switch || p.switchSelect;
-      const on = S().state(sw) === 'on';
-      const w = S().num(p.power);
-      const extra = p.today ? `${kwh(S().num(p.today), 2)} today · ${kwh(S().num(p.month), 0)} this month` : p.total ? `${kwh(S().num(p.total), 1)} lifetime` : '';
-      // Ask before switching (stops a stray tap turning a computer off); `confirm: false` on a plug skips it
-      // A plug with `guard: 'dryer'` warns harder while that appliance is mid-cycle (cutting the power stops it)
-      const guarded = on && p.guard === 'dryer' && HD.dryer && HD.dryer.isBusy();
-      const msg = guarded ? `The tumble dryer is drying, and switching off this plug stops it mid-cycle. Turn off ${p.name} anyway?` : `Turn ${on ? 'off' : 'on'} ${p.name}?`;
-      const ask = p.confirm === false && !guarded ? '' : ` data-confirm="${esc(msg)}"`;
-      return `<li><button class="tile ${on ? 'on' : ''}" data-toggle="${sw}"${ask} aria-pressed="${on}" ${S().available(sw) ? '' : 'disabled'}>
-        ${icon('plug')}<span><strong>${esc(p.name)}</strong><small>${extra}</small></span><em>${w != null ? `${Math.round(w)} W` : on ? 'On' : 'Off'}</em></button></li>`;
-    }).join('');
-
     // Battery-powered sensors, lowest first
     const bats = (d.sensorBatteries || []).map((id) => ({ id, v: S().num(id), name: (S().attr(id, 'friendly_name') || id).replace(/\s*battery( percentage| level)?$/i, '') }))
       .filter((b) => S().get(b.id)).sort((a, b) => (a.v ?? 101) - (b.v ?? 101));
@@ -220,7 +188,7 @@ HD.views = HD.views || {};
     const e = HD.config.energy;
     return `
       <div class="panel-grid devices">
-        <section class="panel"><header><h2>Smart plugs</h2></header><ul class="tiles">${plugRows}</ul></section>
+        ${HD.appliances ? HD.appliances.html() : ''}
         ${HD.dishwasher ? HD.dishwasher.cardHtml() : ''}
         ${HD.washer ? HD.washer.cardHtml() : ''}
         ${HD.dryer ? HD.dryer.cardHtml() : ''}
@@ -233,14 +201,8 @@ HD.views = HD.views || {};
             <div><dt>Roof strings now</dt><dd>${HD.u.kw(S().num(e.pv1Power))}</dd></div>
             <div><dt>Ground mount now</dt><dd>${HD.u.kw(S().num(e.pv2Power))}</dd></div>
           </dl></section>
-        <section class="panel"><header><h2>Home Assistant</h2></header>
-          <dl class="kv">
-            <div><dt>Last backup</dt><dd>${S().state(d.backupLast) ? ago(S().state(d.backupLast)) : '–'}</dd></div>
-            <div><dt>Next backup</dt><dd>${S().state(d.backupNext) ? until(S().state(d.backupNext)) : '–'}</dd></div>
-            <div><dt>Connection</dt><dd>${esc(S().message)}</dd></div>
-            ${diskHtml()}
-          </dl></section>
-        ${bats.length ? `<section class="panel"><header><h2>Sensor batteries</h2><p>Lowest first</p></header><ul class="bat-list">${batRows}</ul></section>` : ''}
+        ${HD.health ? HD.health.haHtml() + HD.health.nasHtml() : ''}
+        ${bats.length ? `<section class="panel wide"><header><h2>Sensor batteries</h2><p>Lowest first</p></header><ul class="bat-list">${batRows}</ul></section>` : ''}
         ${stringsHtml()}
       </div>`;
   }
@@ -253,7 +215,8 @@ HD.views = HD.views || {};
       if (HD.dryer) HD.dryer.maybeLoad();
       render();
       if (!pv || Date.now() - pvAt > 10 * 60e3) loadStrings().then(render);
-      if (Date.now() - diskAt > 30 * 60e3) loadDisk().then(render);
+      if (HD.appliances) HD.appliances.load();
+      if (HD.health) HD.health.load();
     },
   };
 })();

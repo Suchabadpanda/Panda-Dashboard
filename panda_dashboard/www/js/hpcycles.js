@@ -10,7 +10,9 @@
  *   runningAbove  kW above which a 5-minute reading counts as running (default 0.1)
  *   shortRun   minutes; a run this short or shorter… (default 20)
  *   shortRest  …followed by a restart within this many minutes is a short cycle (default 15).
- *              A short run followed by a long rest isn't counted.
+ *              A short run followed by a long rest isn't counted. Nor is one where the hot
+ *              water (waterHeater) started or finished between the two starts: the compressor
+ *              stopped to change over between the tank and the heating, not because it cycled.
  *   compressor binary sensor that is on while the compressor runs (default
  *              binary_sensor.heat_pump_compressor; false turns it off). When Home Assistant
  *              has it, runs come from its on/off history, to the second, not from power.
@@ -45,6 +47,36 @@ window.HD = window.HD || {};
   const compressorId = () => (C().compressor === false ? null : C().compressor || 'binary_sensor.heat_pump_compressor');
   const BLIP = 60e3;          // compressor offs shorter than this are a glitch, not a rest
   const GAP = 5 * 60e3;       // unavailable for longer than this ends a run
+
+  // When the water heater went between heating the tank and not, oldest first [ms]. Its history
+  // has a row for every change of any attribute, so only changes of what it's doing count;
+  // unavailable spells are passed over.
+  const TANK_OFF = new Set(['off', 'idle', 'standby']); const NO_STATE = new Set(['unavailable', 'unknown', '']);
+  function changeovers(rows) {
+    const out = []; let was = null;
+    rows.forEach(([t, s]) => {
+      if (NO_STATE.has(s)) return;
+      const on = !TANK_OFF.has(s);
+      if (was != null && on !== was) out.push(t);
+      was = on;
+    });
+    return out;
+  }
+  // The water heater is reported by the minute or so, the compressor every 30 s, so a
+  // changeover may show a little before or after the stop it caused
+  const LATE = 3 * 60e3;
+
+  // Short cycles: a short run that the compressor restarts soon after. A run still waiting
+  // for its next start isn't counted (yet); one on at the window's start has no known length.
+  function shortCycles(runs, swaps, shortRun, shortRest) {
+    let short = 0; let swapped = 0;
+    runs.forEach((r, i) => {
+      const next = runs[i + 1];
+      if (r.open || r.ongoing || !next || (r.end - r.start) / 60e3 > shortRun || (next.start - r.end) / 60e3 > shortRest) return;
+      if (swaps.some((t) => t >= r.start - LATE && t <= next.start + LATE)) swapped += 1; else short += 1;
+    });
+    return { short, swapped };
+  }
 
   // Runs from the compressor's on/off history. rows: [ms, state], oldest first; the first
   // row is the state at the window's start. A run on at the start is `open` (not a start);
@@ -82,6 +114,7 @@ window.HD = window.HD || {};
     const end = want === 'today' ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() : Math.ceil(ts / H) * H;
     const pid = powerId(); const sub = subtractIds(); const eid = energyId();
     const cid = compressorId(); const useCp = !!(cid && S().states[cid]);
+    const wid = C().waterHeater && S().states[C().waterHeater] ? C().waterHeater : null;
     // A power sensor in W (Samsung's own reading) is shown in kW like the rest
     const scale = String(S().attr(pid, 'unit_of_measurement') || 'kW').toLowerCase() === 'w' ? 1e-3 : 1;
     try {
@@ -89,7 +122,7 @@ window.HD = window.HD || {};
         HD.ha.stats([pid, ...sub], start, ts, '5minute', ['mean']),
         eid ? HD.ha.stats([eid], start, ts, 'hour', ['change']).catch(() => ({})) : Promise.resolve({}),
         useCp ? HD.ha.callWS({ type: 'history/history_during_period', start_time: new Date(start).toISOString(), end_time: new Date(ts).toISOString(),
-          entity_ids: [cid], minimal_response: true, no_attributes: true, significant_changes_only: false }).catch((e) => { console.warn('Compressor history unavailable', e); return null; })
+          entity_ids: [cid, wid].filter(Boolean), minimal_response: true, no_attributes: true, significant_changes_only: false }).catch((e) => { console.warn('Compressor history unavailable', e); return null; })
           : Promise.resolve(null),
       ]);
       // 5-minute heat pump power, the other loads on its circuit taken off
@@ -98,9 +131,11 @@ window.HD = window.HD || {};
         .map((r) => [r.start, Math.max(0, r.mean * scale - others.reduce((a, m) => a + (m.get(r.start) || 0), 0))]);
 
       const on = C().runningAbove ?? 0.1;
-      const cpRows = ((hist || {})[cid] || [])
+      const states = (id) => ((hist || {})[id] || [])
         .map((x) => [((x.lu || x.lc) * 1000) || Date.parse(x.last_changed), String(x.s ?? x.state).toLowerCase()])
         .filter(([t]) => !isNaN(t)).sort((a, b) => a[0] - b[0]);
+      const cpRows = states(cid);
+      const swaps = wid ? changeovers(states(wid)) : [];
       let runs; let source;
       if (cpRows.length) {
         // Runs: the compressor's own on/off record
@@ -130,7 +165,7 @@ window.HD = window.HD || {};
           : p.filter(([, v]) => v > on).length * 5;
         hours.push({ t, kwh: counter.has(t) ? counter.get(t) : est, fromCounter: counter.has(t), starts: hrRuns.length, runMin, current: t <= ts && ts < t + H });
       }
-      cache[want] = { data: { range: want, pts, runs, hours, start, end, ts, source }, at: Date.now() };
+      cache[want] = { data: { range: want, pts, runs, swaps, hours, start, end, ts, source }, at: Date.now() };
       return true;
     } catch (e) { console.warn('Heat pump cycling unavailable', e); } finally { loading = false; }
   }
@@ -145,17 +180,12 @@ window.HD = window.HD || {};
     const finished = done.filter((r) => !r.ongoing);
     const lens = finished.map(runMins);
     const kwhTotal = data.hours.reduce((a, h) => a + (h.kwh || 0), 0);
-    // Short cycles: a short run that the compressor restarts soon after. A run still waiting
-    // for its next start isn't counted (yet); one on at the window's start has no known length.
-    const short = data.runs.filter((r, i) => {
-      const next = data.runs[i + 1];
-      return !r.open && !r.ongoing && next && runMins(r) <= shortRun && (next.start - r.end) / 60e3 <= shortRest;
-    }).length;
+    const { short, swapped } = shortCycles(data.runs, data.swaps, shortRun, shortRest);
     const offs = [];
     for (let i = 1; i < data.runs.length; i++) offs.push((data.runs[i].start - data.runs[i - 1].end) / 60e3);
     const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
     const busiest = data.hours.reduce((b, h) => (h.starts > (b ? b.starts : 0) ? h : b), null);
-    return { kwhTotal, starts: done.length, avgRun: avg(lens), longest: lens.length ? Math.max(...lens) : null, short, shortRun, shortRest, avgOff: avg(offs), busiest, onMin: data.hours.reduce((a, h) => a + h.runMin, 0) };
+    return { kwhTotal, starts: done.length, avgRun: avg(lens), longest: lens.length ? Math.max(...lens) : null, short, swapped, shortRun, shortRest, avgOff: avg(offs), busiest, onMin: data.hours.reduce((a, h) => a + h.runMin, 0) };
   }
 
   // Hours the figures cover: since midnight for Today, else the chosen range
@@ -181,7 +211,7 @@ window.HD = window.HD || {};
           <div><dt>Average run</dt><dd>${s.avgRun != null ? mins(s.avgRun) : '–'}</dd></div>
           <div><dt>Longest run</dt><dd>${s.longest != null ? mins(s.longest) : '–'}</dd></div>
           <div><dt>Average rest</dt><dd>${s.avgOff != null ? mins(s.avgOff) : '–'}</dd></div>
-          <div class="${s.short >= 3 ? 'warn' : ''}" title="A run of ${s.shortRun} min or less followed by a restart within ${s.shortRest} min"><dt>Short cycles</dt><dd>${s.short} <small>≤${s.shortRun} min on, ≤${s.shortRest} min off</small></dd></div>
+          <div class="${s.short >= 3 ? 'warn' : ''}" title="A run of ${s.shortRun} min or less followed by a restart within ${s.shortRest} min.${s.swapped ? ` ${s.swapped} more ${s.swapped === 1 ? 'was' : 'were'} a change between hot water and heating, so not counted.` : ' Changes between hot water and heating aren\'t counted.'}"><dt>Short cycles</dt><dd>${s.short} <small>≤${s.shortRun} min on, ≤${s.shortRest} min off</small></dd></div>
           <div><dt>Running</dt><dd>${mins(s.onMin)} <small>${Math.round(Math.min(1, s.onMin / (span * 60)) * 100)}% of the time</small></dd></div>
         </dl>
         <p class="sub hpc-src">${data.source === 'compressor' ? 'Runs and rests from the compressor\'s on/off record.' : 'Runs estimated from 5-minute power averages.'}</p>
@@ -259,5 +289,5 @@ window.HD = window.HD || {};
     render();
   });
 
-  HD.hpCycles = { render, enabled: () => !!C().power };
+  HD.hpCycles = { render, changeovers, shortCycles, enabled: () => !!C().power };
 })();

@@ -89,6 +89,8 @@ window.HD = window.HD || {};
     radiator: '<path d="M4 7v11M8 6v13M12 6v13M16 6v13M20 7v11M3 10h18M3 16h18"/>',
     tap: '<path d="M4 9h9a3 3 0 0 1 3 3v1M7 9V6M4 6h6M16 16v.01M16 19.5v.01"/>',
     toilet: '<path d="M6 3h5v8H6zM4 11h14a1 1 0 0 1 1 1 6 6 0 0 1-6 6h-1l1 3H8l1-3.4A6 6 0 0 1 3 12a1 1 0 0 1 1-1z"/>',
+    chart: '<path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/>',
+    server: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h3M14 14h3"/>',
     update: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
     'chevron-left': '<path d="M15 5l-7 7 7 7"/>',

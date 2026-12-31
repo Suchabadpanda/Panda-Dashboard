@@ -49,6 +49,17 @@ window.HD = window.HD || {};
     ['switch.ground_floor_toilet', 'off', '', 'Ground Floor Toilet'],
     ['switch.sonoff_s60zbtpg', 'on', '', 'Living Room TV Socket'],
     ['switch.sonoff_s60zbtpg_2', 'on', '', '2F Landing Socket'],
+    ['sensor.washing_machine_energy', '412.6', 'kWh', 'Washing machine Energy', 'energy'],
+    ['sensor.nas_temperature', '58', '°C', 'NAS Temperature', 'temperature'],
+    ['sensor.nas_cpu_utilisation_total', '23', '%', 'NAS CPU utilisation total'],
+    ['sensor.nas_memory_usage_real', '46', '%', 'NAS Memory usage'],
+    ['sensor.nas_volume_1_status', 'normal', '', 'NAS Volume 1 Status'],
+    ['sensor.nas_volume_1_used_space', '1.42', 'TB', 'NAS Volume 1 Used space', 'data_size'],
+    ['sensor.nas_drive_1_status', 'normal', '', 'NAS Drive 1 Status'], ['sensor.nas_drive_1_temperature', '41', '°C', 'NAS Drive 1 Temperature', 'temperature'],
+    ['sensor.nas_drive_2_status', 'normal', '', 'NAS Drive 2 Status'], ['sensor.nas_drive_2_temperature', '51', '°C', 'NAS Drive 2 Temperature', 'temperature'],
+    ['sensor.nas_drive_3_status', 'not_use', '', 'NAS Drive 3 Status'], ['sensor.nas_drive_3_temperature', '36', '°C', 'NAS Drive 3 Temperature', 'temperature'],
+    ['binary_sensor.nas_security_status', 'off', '', 'NAS Security status', 'safety'],
+    ['update.home_assistant_operating_system_update', 'on', '', 'Home Assistant Operating System'],
     ['switch.robot_vacuum_plug', 'on', '', 'Robot Vacuum Socket'],
     ['select.sonoff_10026839a2_1', 'on', '', 'Computer'],
     ['binary_sensor.2f_hallway_motion_sensor_occupancy', 'off', '', '2F Hallway Motion Sensor', 'motion'],
@@ -495,6 +506,29 @@ window.HD = window.HD || {};
     });
     return out;
   }
+  // Plugs and appliances: made-up daily habits, by the hour, from when each was fitted
+  const USES = {
+    'sensor.sonoff_10026839a2_energy_month': { from: '2025-12-04', at: (h, d) => (h >= 8 && h < 23 ? (d % 7 < 5 ? 0.31 : 0.2) : 0.055) },
+    'sensor.sonoff_s60zbtpg_summation_delivered': { from: '2026-02-11', at: (h, d) => (h >= 17 && h < 23 ? 0.14 + 0.05 * (d % 3) : 0.012) },
+    'sensor.robot_vacuum_plug_summation_delivered': { from: '2026-02-11', at: (h, d) => (d % 2 === 0 && (h === 11 || h === 12) ? 0.16 : 0.005) },
+    'sensor.tumble_dryer_plug_energy_month': { from: '2026-08-02', at: (h, d) => (d % 3 === 0 && (h === 13 || h === 14) ? 0.72 : 0) },
+    'sensor.washing_machine_energy': { from: '2025-12-04', at: (h, d) => (d % 3 === 0 && h === 11 ? 0.85 : 0) },
+  };
+  function useRows(id, start, end) {
+    const u = USES[id]; const out = [];
+    for (let t = Math.max(start, Date.parse(`${u.from}T09:00:00`)); t < Math.min(end, SNAP) - 1800e3; t += 3600e3) {
+      const d = new Date(t); const n = Math.floor(t / 864e5);
+      out.push({ start: t, end: t + 3600e3, change: +(u.at(d.getHours(), n) * (0.8 + 0.4 * Math.abs(Math.sin(n * 7.3)))).toFixed(3) });
+    }
+    return out;
+  }
+  // Solar forecast: a clear-ish day today, duller tomorrow
+  function solarForecast() {
+    const m = new Map();
+    [1.45, 0.8].forEach((peak, day) => { for (let h = 0; h < 24; h++) m.set(DAY0 + (day * 24 + h) * 3600e3, h >= 7 && h < 18 ? +(peak * Math.sin(((h - 6.5) / 11) * Math.PI)).toFixed(2) : 0); });
+    return m;
+  }
+
   // Regional carbon intensity: windy small hours, gas-heavy evening peak
   function carbon() {
     const rows = [];
@@ -593,13 +627,13 @@ window.HD = window.HD || {};
       return Promise.resolve({ 'binary_sensor.heat_pump_compressor': compressorHistory(Date.parse(msg.start_time)) });
     }
     if (msg.type === 'call_service' && msg.domain === 'calendar' && msg.service === 'get_events') return Promise.resolve({ response: demoEvents(msg.service_data) });
-    if (msg.type === 'supervisor/api' && msg.endpoint === '/host/info') return Promise.resolve({ disk_total: 28, disk_used: 14.2, disk_free: 12.6 });
     if (msg.type !== 'recorder/statistics_during_period') return Promise.resolve(null);
     const res = {};
     const start = Date.parse(msg.start_time);
     msg.statistic_ids.forEach((id) => {
       const pvn = (id.match(/pv([12])_accumulated_energy$/) || [])[1];
-      if (pvn) res[id] = pvRows(Number(pvn), start, msg.period);
+      if (msg.period === 'hour' && USES[id]) res[id] = useRows(id, start, Date.parse(msg.end_time));
+      else if (pvn) res[id] = pvRows(Number(pvn), start, msg.period);
       else if (/^sensor\.garage_(temperature|humidity)$/.test(id) && (msg.period === 'day' || (msg.period === 'hour' && start < DAY0 - 864e5))) res[id] = garageHistory(id, start, msg.period);
       else if (msg.period === '5minute') res[id] = fiveMinute(id);
       else if (msg.period === 'hour' && /humidity$/.test(id) && HD.store.states[id]) res[id] = humHistory(id, start);
@@ -635,6 +669,11 @@ window.HD = window.HD || {};
     callWS,
     forecast,
     carbon,
+    solarForecast,
+    health: {
+      sys: { cpu_percent: 9, memory_used_percent: 58, memory_used_mb: 2270, memory_free_mb: 1650 },
+      box: { disk: { total: 28, used: 14.2, free: 12.6 }, boot: SNAP - 17 * 864e5, issues: 0, unhealthy: [] },
+    },
     rings,
     callService(domain, service, data) {
       // Make toggles feel real in the demo

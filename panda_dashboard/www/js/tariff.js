@@ -2,6 +2,10 @@
  * Tariff maths: which rate applies at a given time, and pricing hourly import/export rows.
  * Payback and monthly costs live in the Energy Tracker add-on.
  *
+ * The tariff rows (HD.config.tariffs) come from the Energy Tracker when it's installed
+ * (setTracker, called by app.js), so rates are entered once, there. Such a row also has
+ * `bands` [{ s, e (minutes), p (£/kWh) }], used as they are, whatever their number or times.
+ *
  * Live import prices (config.tariffLive): when the rate sensor is available, import
  * prices come from Home Assistant instead of the tariff rows:
  *   - now: the rate sensor's state
@@ -30,15 +34,59 @@ window.HD = window.HD || {};
   const L = () => cfg().tariffLive || null;
 
   // ── Tariff rows (config) ──
+  // Local midnight each row starts at, worked out once per set of rows: this is asked for
+  // thousands of times when a year of hours is priced
+  let starts = null; let startsOf = null;
+  const rowStarts = () => {
+    const rows = cfg().tariffs;
+    if (startsOf !== rows || starts.length !== rows.length) { startsOf = rows; starts = rows.map((r) => new Date(`${r.from}T00:00:00`).getTime()); }
+    return starts;
+  };
   function rowAt(ts) {
-    const d = new Date(ts);
-    let t = cfg().tariffs[0];
-    cfg().tariffs.forEach((row) => { if (d >= new Date(row.from + 'T00:00:00')) t = row; });
-    return t;
+    const at = rowStarts(); let i = 0;
+    for (let k = 1; k < at.length; k++) if (ts >= at[k]) i = k;
+    return cfg().tariffs[i];
   }
+  const rowFrom = (t) => rowStarts()[cfg().tariffs.indexOf(t)] ?? 0;
+  const bandAt = (t, ts) => {
+    const d = new Date(ts); const m = d.getHours() * 60 + d.getMinutes();
+    return t.bands.find((b) => (b.s <= b.e ? m >= b.s && m < b.e : m >= b.s || m < b.e)) || t.bands[0];
+  };
+  const rowRate = (t, ts) => (t.bands ? bandAt(t, ts).p : rowOffPeak(t, ts) ? t.offPeak : t.peak);
   function rowOffPeak(t, ts) {
+    if (t.bands) return t.offPeak < t.peak && bandAt(t, ts).p <= t.offPeak;
     const h = new Date(ts).getHours();
     return t.offPeakStart <= t.offPeakEnd ? h >= t.offPeakStart && h < t.offPeakEnd : h >= t.offPeakStart || h < t.offPeakEnd;
+  }
+
+  // ── Rates from the Energy Tracker ──
+  // recorded: half hours in the past that weren't at the usual price (extra cheap slots),
+  // by their start in ms → £/kWh
+  let recorded = new Map();
+  const HALF = 1800e3;
+  const recordedRate = (ts) => recorded.get(Math.floor(ts / HALF) * HALF) ?? null;
+  // periods: HD.tracker.tariffs() → rows like config.js's, oldest first
+  function trackerRows(periods) {
+    const day = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    return periods.map((p) => {
+      const bands = p.bands.map((b) => ({ s: b.s, e: b.e, p: +(b.p * p.vat).toFixed(5) }));
+      const lo = Math.min(...bands.map((b) => b.p)); const hi = Math.max(...bands.map((b) => b.p));
+      // The cheap window, for cards that name it: the cheapest band (the first, joined with
+      // one that carries on over midnight). None at all on a flat rate.
+      const cheap = bands.filter((b) => b.p === lo);
+      let s = 0; let e = 0;
+      if (lo < hi) {
+        const late = cheap.find((b) => b.e === 1440); const early = cheap.find((b) => b.s === 0);
+        const w = late && early && late !== early ? { s: late.s, e: early.e } : cheap[0];
+        s = Math.floor(w.s / 60); e = Math.ceil(w.e / 60);
+      }
+      return { from: day(p.from), name: p.name, offPeak: lo, peak: hi, offPeakStart: s, offPeakEnd: e, export: p.export, standing: p.standing, bands };
+    });
+  }
+  function setTracker(rows, slots) {
+    cfg().tariffs = rows;
+    recorded = new Map((slots || []).map(([t, p]) => [t * 1000, p / 100]));
+    hourRates.clear();
   }
 
   // ── Live rates from Home Assistant ──
@@ -91,15 +139,17 @@ window.HD = window.HD || {};
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (rateHist[mid][0] <= ts) lo = mid; else hi = mid - 1; }
     return rateHist[lo][1];
   }
-  function knownRates() {
-    const l = L(); const vals = rateHist.map((r) => r[1]);
+  // from: only what was charged since then (a tariff's start), so an old tariff's rates
+  // don't linger for a week after a change
+  function knownRates(from = 0) {
+    const l = L(); const vals = rateHist.filter((r, i) => (rateHist[i + 1] ? rateHist[i + 1][0] : Infinity) > from).map((r) => r[1]);
     const cur = l ? S().num(l.rate) : null; if (cur != null) vals.push(cur);
     const sr = l && l.slotRate ? S().num(l.slotRate) : null; if (sr != null) vals.push(sr);
     return vals;
   }
   // Cheap/peak split point: halfway between the cheapest and dearest rates seen
   function threshold(ts) {
-    const v = knownRates(); const t = rowAt(ts);
+    const t = rowAt(ts); const v = knownRates(rowFrom(t));
     if (v.length) { const lo = Math.min(...v); const hi = Math.max(...v); if (hi - lo > 0.005) return (lo + hi) / 2; }
     return (t.offPeak + t.peak) / 2;
   }
@@ -110,10 +160,12 @@ window.HD = window.HD || {};
     const l = L(); const now = Date.now();
     if (Math.abs(ts - now) < 60e3) return S().num(l.rate);
     if (ts < now) return histRate(ts);
+    if (rowFrom(rowAt(ts)) > now) return null;   // a rate change still to come: its own rates
     if (inSlot(ts)) { const sr = l.slotRate ? S().num(l.slotRate) : null; return sr != null ? sr : Math.min(...knownRates()); }
     for (let d = 1; d <= 7; d++) {
       const p = ts - d * 864e5;
       if (p >= now || inSlot(p)) continue;
+      if (p < rowFrom(rowAt(ts))) break;         // charged on the tariff before this one
       const r = histRate(p); if (r != null) return r;
     }
     return null;
@@ -138,8 +190,9 @@ window.HD = window.HD || {};
   // follow the rate sensor so every card shows the prices actually charged
   function tariffAt(ts) {
     const t = rowAt(ts);
-    if (!liveOn()) return t;
-    const v = knownRates(); const th = threshold(ts);
+    // The sensor speaks for the tariff in force now, not for earlier or later ones
+    if (!liveOn() || t !== rowAt(Date.now())) return t;
+    const v = knownRates(rowFrom(t)); const th = threshold(ts);
     const cheap = v.filter((x) => x <= th); const dear = v.filter((x) => x > th);
     const out = { ...t, live: true };
     if (cheap.length) out.offPeak = Math.min(...cheap);
@@ -154,6 +207,8 @@ window.HD = window.HD || {};
   function isOffPeak(ts) {
     const r = liveRate(ts);
     if (r != null) return r <= threshold(ts);
+    const rec = recordedRate(ts);
+    if (rec != null) { const t = rowAt(ts); return rec <= (t.offPeak + t.peak) / 2; }
     if (inPlanned(ts)) return true;
     return rowOffPeak(rowAt(ts), ts);
   }
@@ -161,9 +216,24 @@ window.HD = window.HD || {};
   function importRate(ts) {
     const r = liveRate(ts);
     if (r != null) return r;
+    const rec = recordedRate(ts);
+    if (rec != null) return rec;
     const t = rowAt(ts);
     if (inPlanned(ts)) { const sr = slotRate(); return sr != null ? sr : t.offPeak; }
-    return rowOffPeak(t, ts) ? t.offPeak : t.peak;
+    return rowRate(t, ts);
+  }
+
+  // The average import rate over the hour starting at `start` (£/kWh). Past hours are kept,
+  // as a year of them is priced for each appliance.
+  const hourRates = new Map();
+  function hourRate(start) {
+    if (hourRates.has(start)) return hourRates.get(start);
+    // By the minute where the sensor's own history covers it, else by the half hour
+    const step = liveOn() && histRate(start) != null ? 300e3 : HALF; let sum = 0; let n = 0;
+    for (let t = start + step / 2; t < start + 3600e3; t += step) { sum += importRate(t); n++; }
+    const r = sum / n;
+    if (start + 3600e3 < Date.now()) hourRates.set(start, r);
+    return r;
   }
 
   // Price hourly statistics rows ({start, change}) → { kwh, cost, offPeakKwh }.
@@ -177,7 +247,10 @@ window.HD = window.HD || {};
     (rows || []).forEach((r) => {
       const v = Math.max(0, r.change || 0);
       kwh += v;
-      if (!live) { cost += v * importRate(r.start); if (isOffPeak(r.start)) off += v; return; }
+      if (!live) {   // by the half hour, as tariffs change on them
+        [r.start + HALF / 2, r.start + HALF * 1.5].forEach((ts) => { cost += (v / 2) * importRate(ts); if (isOffPeak(ts)) off += v / 2; });
+        return;
+      }
       let sum = 0; let cheapN = 0; const N = 12;
       for (let i = 0; i < N; i++) { const ts = r.start + i * 300e3 + 150e3; sum += importRate(ts); if (isOffPeak(ts)) cheapN++; }
       cost += v * (sum / N); off += v * (cheapN / N);
@@ -215,8 +288,8 @@ window.HD = window.HD || {};
       else if (!on && open != null) { out.push({ start: open, end: ts }); open = null; }
     });
     if (open != null) out.push({ start: open, end: Date.now() });
-    slotHist = out; loadedAt = Date.now();
+    slotHist = out; loadedAt = Date.now(); hourRates.clear();
   }
 
-  HD.tariff = { tariffAt, isOffPeak, importRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate };
+  HD.tariff = { rowAt, tariffAt, isOffPeak, importRate, hourRate, recordedRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate, trackerRows, setTracker };
 })();
