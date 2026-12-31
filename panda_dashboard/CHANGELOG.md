@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.175
+- Home: a solid house with the roof in line with the rooms, expected solar for the day, cards that open their page, shortcuts moved into the house
+
 ## 0.3.174
 - Rates come from the Energy Tracker; solar forecast; what each plug and appliance uses and costs, with history; Home Assistant and NAS health; hot water changeovers no longer count as short cycles
 
