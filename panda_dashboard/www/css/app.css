@@ -32,6 +32,7 @@
 
   --good: #0ca30c; --warning: #fab219; --critical: #e66767;
 
+  --lamp-light: #ffd27d;   /* the glow of a light that's on */
   --r-lg: 18px;
   --r-md: 12px;
   --r-sm: 8px;
@@ -139,11 +140,19 @@ button { font: inherit; color: inherit; }
   content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: var(--soc);
   background: color-mix(in oklab, var(--s-battery) 55%, transparent);
 }
+.battery .cell { background: linear-gradient(180deg, rgb(255 255 255 / .10), transparent 35%, rgb(0 0 0 / .18)); }
+.battery .cell::before { background-image: linear-gradient(180deg, rgb(255 255 255 / .28), transparent 40%, rgb(0 0 0 / .15)); }
+/* A band of light rises through it while it charges and sinks while it supplies the house */
+.battery .cell i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--soc); overflow: hidden; }
+.battery:is(.charging, .discharging) .cell i::before { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, transparent, color-mix(in oklab, var(--s-battery) 65%, #fff) 50%, transparent); opacity: .55; animation: charge 2.6s linear infinite; }
+.battery.discharging .cell i::before { animation-direction: reverse; }
+@keyframes charge { from { transform: translateY(100%); } to { transform: translateY(-100%); } }
 .battery .cell span { position: relative; font: 600 20px/1 var(--font-num); }
 
 /* Garage: a small building at the top of the left column, above the battery */
 .garage { width: 128px; flex: none; margin-bottom: auto; display: flex; flex-direction: column; }
-.garage-roof { height: 30px; margin: 0 -6px; background: var(--panel); clip-path: polygon(0 100%, 50% 0, 100% 100%); border-bottom: 2px solid var(--line); }
+.garage-roof { position: relative; height: 32px; background: color-mix(in oklab, var(--line) 80%, var(--ink)); clip-path: polygon(0 100%, 50% 0, 100% 100%); }
+.garage-roof::after { content: ''; position: absolute; inset: 4px 8px 2px; background: linear-gradient(180deg, color-mix(in oklab, var(--panel) 88%, #fff), var(--panel)); clip-path: polygon(0 100%, 50% 0, 100% 100%); }
 .garage-body {
   display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 0;
   background: var(--tint); border: 2px solid var(--line); border-top: none; border-radius: 0 0 var(--r-md) var(--r-md); overflow: hidden;
@@ -194,12 +203,15 @@ button { font: inherit; color: inherit; }
   position: relative; flex: 1; height: 3px; min-width: 24px;
   background: var(--line); color: var(--c);
 }
-.flow.on {
+.flow i { position: absolute; inset: 0; overflow: hidden; border-radius: 2px; }
+.flow.on { background: color-mix(in oklab, var(--c) 22%, var(--line)); }
+/* Moved with a transform, so the browser slides the dashes without repainting them */
+.flow.on i::before {
+  content: ''; position: absolute; inset: 0 -14px 0 -14px;
   background: repeating-linear-gradient(90deg, var(--c) 0 8px, transparent 8px 14px);
-  background-size: 14px 3px;
   animation: flow var(--speed) linear infinite;
 }
-.flow.on.rev { animation-direction: reverse; }
+.flow.on.rev i::before { animation-direction: reverse; }
 .flow span {
   position: absolute; left: 50%; top: -22px; transform: translateX(-50%);
   font: 600 12px/1 var(--font-num); color: var(--c); white-space: nowrap;
@@ -208,37 +220,95 @@ button { font: inherit; color: inherit; }
 .f-grid { --c: var(--s-grid); }
 .f-hp { --c: var(--s-load); }
 .f-ev { --c: var(--s-load); }
-.f-solar {
-  --c: var(--s-solar);
-  flex: none; width: 3px; height: 18px; min-width: 0; margin: 0 auto;
-}
-.f-solar.on { background: repeating-linear-gradient(180deg, var(--c) 0 6px, transparent 6px 10px); background-size: 3px 10px; animation-name: flow-down; }
-@keyframes flow { to { background-position: 14px 0; } }
-@keyframes flow-down { to { background-position: 0 10px; } }
+.f-solar { --c: var(--s-solar); flex: none; width: 3px; height: 16px; min-width: 0; }
+.f-solar.on i::before { inset: -10px 0; background: repeating-linear-gradient(180deg, var(--c) 0 6px, transparent 6px 10px); animation-name: flow-down; }
+@keyframes flow { to { transform: translateX(14px); } }
+@keyframes flow-down { to { transform: translateY(10px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.house { display: flex; flex-direction: column; min-width: 0; }
+/* The house is a solid block seen from slightly above and to the right: the front (gable and
+   rooms) is flat and lines up edge to edge; the roof's far slope and the side wall are drawn
+   --deep behind it. All still shapes: nothing here is animated or costs anything to keep up. */
+.house {
+  --deep: 22px; --roof: 206px;
+  display: flex; flex-direction: column; min-width: 0; margin-right: var(--deep); position: relative; container: house / inline-size;
+}
 .roof {
-  position: relative; text-align: center; padding: 78px 24% 14px;
-  background: var(--panel);
-  clip-path: polygon(14% 100%, 50% 0, 86% 100%);
-  min-height: 178px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px;
+  position: relative; height: calc(var(--roof) + var(--deep)); padding: 0 24% 24px; text-align: center;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px;
 }
+.roof > * { position: relative; }
+.roof .gable, .roof .roof-side, .roof .eaves { position: absolute; }
+.roof .gable {
+  inset: var(--deep) 0 0; clip-path: polygon(0 100%, 50% 0, 100% 100%);
+  background: repeating-linear-gradient(180deg, transparent 0 13px, color-mix(in oklab, var(--ink) 5%, transparent) 13px 14px), linear-gradient(180deg, color-mix(in oklab, var(--panel) 88%, #fff), var(--panel) 75%);
+}
+.roof .roof-side {
+  left: 50%; right: calc(var(--deep) * -1); top: 0; bottom: 0;
+  clip-path: polygon(0 var(--deep), var(--deep) 0, 100% calc(100% - var(--deep)), calc(100% - var(--deep)) 100%);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--line) 80%, var(--faint)), color-mix(in oklab, var(--line) 85%, #000));
+}
+.roof .eaves { left: 0; top: var(--deep); width: 100%; height: var(--roof); overflow: visible; fill: none; stroke: color-mix(in oklab, var(--line) 80%, var(--ink)); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.roof .eaves path { vector-effect: non-scaling-stroke; }
+/* Solar panels, leaning back; a glint crosses them while they're making power */
 .roof .panels {
-  position: absolute; left: 50%; top: 40px; transform: translateX(-50%);
-  display: grid; grid-template-columns: repeat(5, 12px); gap: 2px;
+  position: absolute; left: 50%; top: calc(var(--deep) + 40px); margin-left: -69px; width: 138px; padding: 3px; border-radius: 3px;
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; overflow: hidden;
+  transform: perspective(260px) rotateX(34deg); background: color-mix(in oklab, var(--line) 70%, #000);
+  box-shadow: 0 10px 12px -8px rgb(0 0 0 / .55);
 }
-.roof .panels i { height: 14px; background: var(--line); border-radius: 1px; }
-.roof.generating .panels i { background: color-mix(in oklab, var(--s-solar) 70%, var(--line)); }
-.roof strong { font: 600 22px/1 var(--font-num); }
-.roof.generating strong { color: var(--s-solar); }
-.roof p span { display: block; font-size: 12px; color: var(--muted); }
-.roof .house-load { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.roof .panels i { height: 21px; border-radius: 1px; background: linear-gradient(135deg, color-mix(in oklab, var(--faint) 55%, #0c1622), color-mix(in oklab, var(--line) 55%, #0c1622)); }
+.roof.generating .panels i { background: linear-gradient(135deg, color-mix(in oklab, var(--s-solar) 95%, #fff), color-mix(in oklab, var(--s-solar) 72%, #1b1300)); }
+.roof.generating .panels::after {
+  content: ''; position: absolute; inset: -10% auto -10% 0; width: 34%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / .5), transparent);
+  animation: glint 6s ease-in-out infinite;
+}
+@keyframes glint { 0%, 55% { transform: translateX(-130%); } 95%, 100% { transform: translateX(420%); } }
+.roof-solar { display: block; color: inherit; text-decoration: none; border-radius: 10px; padding: 2px 10px; }
+.roof strong { font: 600 24px/1 var(--font-num); }
+.roof.generating .roof-solar strong { color: var(--s-solar); }
+.roof-solar > span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.roof-solar .est::before { content: ' · '; white-space: pre; }
+.roof-solar .pv-bar { height: 5px; margin: 5px auto 0; width: 150px; max-width: 100%; border-radius: 3px; background: color-mix(in oklab, var(--line) 80%, transparent); overflow: hidden; }
+.pv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--s-solar); }
+.roof .house-load { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .roof .house-load strong { font-size: 16px; color: var(--ink); }
+.roof .f-solar { position: absolute; bottom: 2px; left: 50%; margin-left: -1.5px; }
+/* Whole-house buttons at the foot of the roof */
+.house-btns { position: absolute !important; bottom: 11px; display: flex; gap: 6px; }
+.house-btns.left { left: 15%; } .house-btns.right { right: 15%; }
+.chip.house-btn { height: 38px; padding: 0 12px 0 10px; background: color-mix(in oklab, var(--bg) 55%, transparent); color: var(--ink); }
+.chip.house-btn .ic { width: 18px; height: 18px; color: var(--tone); }
+.house-btn span { display: grid; text-align: left; line-height: 1.15; font-weight: 500; }
+.house-btn small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.chip.short-btn.on { background: var(--tone); border-color: var(--tone); color: #fff; box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone) 22%, transparent), 0 4px 14px -4px color-mix(in oklab, var(--tone) 70%, transparent); }
+.chip.short-btn.on :is(.ic, small) { color: #fff; }
+@container house (max-width: 640px) {
+  .chip.house-btn { width: 38px; padding: 0; } .house-btn span { display: none; }
+  /* A steeper roof has less room near the top: taller, with fewer panels */
+  .roof { --roof: 244px; }
+  .roof .panels { width: 96px; margin-left: -48px; top: calc(var(--deep) + 66px); grid-template-columns: repeat(4, 1fr); } .roof .panels i:nth-child(n+9) { display: none; }
+  .house-btns.left { left: 13%; } .house-btns.right { right: 13%; }
+  .roof-solar .est { display: block; } .roof-solar .est::before { content: none; }
+}
 
+@container house (max-width: 480px) { .house .room-temp small { display: block; margin-left: 0; font-size: 12px; } }
+
+.walls { position: relative; }
+.wall-side {
+  position: absolute; left: 100%; width: var(--deep); top: calc(var(--deep) * -1); bottom: 0;
+  clip-path: polygon(0 var(--deep), 100% 0, 100% calc(100% - var(--deep)), 0 100%);
+  background: linear-gradient(90deg, color-mix(in oklab, var(--line) 72%, #000), color-mix(in oklab, var(--line) 58%, #000));
+}
+/* The shadow the house stands in */
+.walls::after {
+  content: ''; position: absolute; z-index: -1; left: 1%; right: calc(var(--deep) * -1.6); bottom: -12px; height: 24px;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .45), transparent);
+}
 .floors {
-  border: 2px solid var(--line); border-top: none; border-radius: 0 0 var(--r-lg) var(--r-lg);
-  background: var(--line); display: grid; gap: 2px; overflow: hidden;
+  position: relative; border: 2px solid var(--line); border-radius: 0 0 4px 4px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--line) 75%, var(--ink)), var(--line) 40%); display: grid; gap: 6px; overflow: hidden;
 }
 .floor { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .room header { display: flex; justify-content: space-between; align-items: center; }
@@ -597,12 +667,11 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   .nav { flex: 1; overflow-x: auto; }
   .nav a { flex: 1; text-align: center; padding: 8px 10px; }
   .section-drawing { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .section-drawing .house { grid-column: 1 / -1; grid-row: 1; }
+  .section-drawing .house { grid-column: 1 / -1; grid-row: 1; --deep: 12px; }
   .side { justify-content: flex-start; gap: 10px; }
   .link { flex-direction: column; align-items: stretch; }
   .node, .link > .node { width: 100%; }
   .garage { width: 100%; margin-bottom: 0; }
-  .garage-roof { margin: 0 18%; }
   .flow:not(.f-solar) { display: none; }
   .panel-grid, .panel-grid.climate, .panel-grid.devices { grid-template-columns: 1fr; }
     .now { grid-template-columns: 1fr; }
@@ -612,10 +681,11 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   .room { min-height: 0; padding: 12px; }
   .room-temp { font-size: 30px; }
   .room-meta { flex-wrap: wrap; }
-  .roof { padding-left: 18%; padding-right: 18%; }
+  .roof { padding-left: 10%; padding-right: 10%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flow.on, .node.heatpump.running .fan path { animation: none; }
+  .flow.on i::before, .node.heatpump.running .fan path { animation: none; }
+  .cell i::before, .ev-cell i::before, .roof .panels::after { display: none; }
   .room { transition: none; }
 }
 @media (forced-colors: active) {
@@ -661,8 +731,8 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .sky .orb.sun {
   background: var(--s-solar);
   box-shadow: 0 0 22px 4px color-mix(in oklab, var(--s-solar) 55%, transparent);
-  animation: sun-glow 5s ease-in-out infinite;
 }
+.sky .orb.sun::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 38px 12px color-mix(in oklab, var(--s-solar) 45%, transparent); opacity: 0; animation: sun-glow 5s ease-in-out infinite; }
 .sky .orb.sun::before {
   content: ""; position: absolute; inset: -14px; border-radius: 50%;
   background: repeating-conic-gradient(from 0deg, color-mix(in oklab, var(--s-solar) 55%, transparent) 0 6deg, transparent 6deg 30deg);
@@ -671,7 +741,7 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   animation: spin 40s linear infinite;
 }
 .sky .orb.moon { box-shadow: inset -8px -3px 0 0 #f1e4b8; transform: rotate(-20deg); filter: drop-shadow(0 0 6px rgba(241, 228, 184, .35)); }
-@keyframes sun-glow { 50% { box-shadow: 0 0 34px 8px color-mix(in oklab, var(--s-solar) 40%, transparent); } }
+@keyframes sun-glow { 50% { opacity: 1; } }
 
 /* stars */
 .sky .stars i { position: absolute; width: var(--z); height: var(--z); border-radius: 50%; background: #f4f1e0; opacity: .85; animation: twinkle 4s ease-in-out infinite; }
@@ -691,7 +761,7 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .sky.grey-2 .cloud, .sky.grey-3 .cloud { --c: color-mix(in oklab, #7c8794 70%, var(--bg)); }
 .sky .cloud.n { --c: color-mix(in oklab, #4a5566 70%, var(--bg)); opacity: .85; }
 @keyframes drift { from { transform: translateX(-90px) scale(var(--s)); } to { transform: translateX(calc(100cqw + 90px)) scale(var(--s)); } }
-#sky-host { position: absolute; z-index: 0; height: 178px; pointer-events: none; container-type: inline-size; }
+#sky-host { position: absolute; z-index: 0; height: 228px; pointer-events: none; container-type: inline-size; }
 
 /* rain, downpour and hail */
 .sky .precip { position: absolute; inset: -20px -30px 0; transform: skewX(calc(var(--tilt, 0deg) * -1)); }
@@ -741,23 +811,7 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .temp-legend i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in oklab, var(--cool) 40%, var(--room)), var(--room)); }
 .temp-legend i.warm { background: linear-gradient(90deg, var(--room), color-mix(in oklab, var(--warm) 40%, var(--room))); }
 
-/* ── Around the house ── */
-.around { margin-top: var(--gap); }
-.around h2 { font-size: 15px; font-weight: 500; color: var(--muted); margin-bottom: 8px; }
-.info-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.info-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 2px; align-content: start; min-width: 0; }
-.info-tile .ic { color: var(--muted); margin-bottom: 4px; }
-.info-tile strong { font: 600 17px/1.2 var(--font-num); overflow-wrap: anywhere; }
-.info-tile span { font-size: 12px; color: var(--muted); }
-.info-tile.good { border-color: color-mix(in oklab, var(--s-battery) 55%, var(--line)); }
-.info-tile.good .ic { color: var(--s-battery); }
-.info-tile.shortcut { font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-.info-tile.shortcut:disabled { opacity: .5; cursor: default; }
-.info-tile.shortcut.danger .ic { color: var(--critical); }
-.info-tile.warn { border-color: color-mix(in oklab, var(--warning) 60%, var(--line)); }
-.info-tile.warn .ic { color: var(--warning); }
-@media (max-width: 1100px) { .info-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .info-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .greeting h1 { font-size: 22px; } }
+@media (max-width: 480px) { .greeting h1 { font-size: 22px; } }
 
 .headline { font: 600 20px/1.25 var(--font-num); margin-bottom: 10px; text-wrap: balance; }
 
@@ -775,7 +829,9 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
   position: relative; height: 30px; margin: 8px 0 6px; border: 2px solid var(--muted); border-radius: 6px; overflow: hidden;
   display: grid; place-items: center;
 }
-.ev-cell i { position: absolute; left: 0; top: 0; height: 100%; background: color-mix(in oklab, var(--s-battery) 55%, transparent); }
+.ev-cell i { overflow: hidden; position: absolute; left: 0; top: 0; height: 100%; background: color-mix(in oklab, var(--s-battery) 55%, transparent); }
+.node.running .ev-cell i::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--s-battery) 65%, #fff), transparent); opacity: .55; animation: ev-charge 2.6s linear infinite; }
+@keyframes ev-charge { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .ev-cell b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .ev-cell span { position: relative; font: 600 16px/1 var(--font-num); }
 .node p.ev-eta { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -949,7 +1005,6 @@ button.ap-name:not(:disabled):hover strong { text-decoration: underline; text-un
 .plan-key .k-robot { background: var(--ink); border-radius: 50%; }
 .plan-key .k-active { border: 2px dashed var(--s-load); }
 
-.info-tile-link { color: inherit; text-decoration: none; display: contents; }
 
 /* Robot vacuum on the plan */
 .robot { pointer-events: none; }
@@ -1096,7 +1151,7 @@ body[data-view="energy"] { --view-tint: var(--s-solar); }
 body[data-view="car"] { --view-tint: var(--s-battery); }
 body[data-view="rooms"] { --view-tint: var(--c5); }
 body[data-view="week"] { --view-tint: #c6613f; }
-.panel, .now-block, .node, .info-tile {
+.panel, .now-block, .node {
   box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ink) 7%, transparent), 0 6px 18px -12px rgb(0 0 0 / .5);
 }
 .panel > header:not(.car-head) h2 { display: flex; align-items: center; gap: 8px; }
@@ -1112,22 +1167,15 @@ body[data-view="week"] { --view-tint: #c6613f; }
 .nav a.active { background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 85%, var(--c5)), color-mix(in oklab, var(--accent) 70%, var(--s-battery))); color: var(--bg); box-shadow: 0 4px 14px -6px color-mix(in oklab, var(--accent) 70%, transparent); }
 
 /* Press feedback on anything you can tap */
-button, .nav a, .chip, .info-tile.shortcut, .car-btn, .ap-switch, .seg button {
+button, .nav a, .chip, .car-btn, .ap-switch, .seg button {
   transition: transform .14s ease, background-color .25s, border-color .25s, color .25s, box-shadow .25s;
   -webkit-tap-highlight-color: transparent;
 }
-button:active:not(:disabled), .nav a:active, .car-btn:active:not(:disabled), .info-tile.shortcut:active:not(:disabled) { transform: scale(.96); }
+button:active:not(:disabled), .nav a:active, .car-btn:active:not(:disabled) { transform: scale(.96); }
 @media (hover: hover) {
-  .info-tile.shortcut:hover:not(:disabled), .car-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 22px -12px color-mix(in oklab, var(--tone, var(--accent)) 70%, transparent); }
+  .car-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 22px -12px color-mix(in oklab, var(--tone, var(--accent)) 70%, transparent); }
 }
 
-/* Shortcut tiles: each has its own colour */
-.info-tile.shortcut .ic {
-  width: 34px; height: 34px; padding: 7px; border-radius: 10px;
-  color: var(--tone, var(--accent)); background: color-mix(in oklab, var(--tone, var(--accent)) 16%, transparent);
-}
-.info-tile.shortcut:hover:not(:disabled) { border-color: var(--tone, var(--accent)); }
-.info-tile.shortcut.good { border-color: color-mix(in oklab, var(--tone, var(--s-battery)) 60%, var(--line)); background: color-mix(in oklab, var(--tone, var(--s-battery)) 8%, var(--panel)); }
 .car-btn .ic { width: 22px; height: 22px; color: var(--accent); }
 
 /* "On" states glow */
@@ -1140,12 +1188,12 @@ button:active:not(:disabled), .nav a:active, .car-btn:active:not(:disabled), .in
 @keyframes sweep { from { transform: rotate(-70deg); } }
 
 /* Page entrance: panels rise in, one after another */
-.view.enter > * > *, .view.enter .now > *, .view.enter .info-tiles > * { animation: rise .5s cubic-bezier(.2,.8,.3,1) both; }
-.view.enter > * > *:nth-child(2), .view.enter .now > *:nth-child(2), .view.enter .info-tiles > *:nth-child(2) { animation-delay: .05s; }
-.view.enter > * > *:nth-child(3), .view.enter .now > *:nth-child(3), .view.enter .info-tiles > *:nth-child(3) { animation-delay: .1s; }
-.view.enter > * > *:nth-child(4), .view.enter .now > *:nth-child(4), .view.enter .info-tiles > *:nth-child(4) { animation-delay: .15s; }
-.view.enter > * > *:nth-child(5), .view.enter .now > *:nth-child(5), .view.enter .info-tiles > *:nth-child(5) { animation-delay: .2s; }
-.view.enter > * > *:nth-child(n+6), .view.enter .now > *:nth-child(n+6), .view.enter .info-tiles > *:nth-child(n+6) { animation-delay: .25s; }
+.view.enter > * > *, .view.enter .now > * { animation: rise .5s cubic-bezier(.2,.8,.3,1) both; }
+.view.enter > * > *:nth-child(2), .view.enter .now > *:nth-child(2) { animation-delay: .05s; }
+.view.enter > * > *:nth-child(3), .view.enter .now > *:nth-child(3) { animation-delay: .1s; }
+.view.enter > * > *:nth-child(4), .view.enter .now > *:nth-child(4) { animation-delay: .15s; }
+.view.enter > * > *:nth-child(5), .view.enter .now > *:nth-child(5) { animation-delay: .2s; }
+.view.enter > * > *:nth-child(n+6), .view.enter .now > *:nth-child(n+6) { animation-delay: .25s; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
 /* Phones: the page buttons sit in a bar along the bottom and stay there as you scroll */
@@ -1205,6 +1253,15 @@ a.chip { text-decoration: none; }
 /* Three rooms a floor on a phone: smaller type, chips that shrink rather than spill */
 .room { --tint: var(--room); background: var(--tint); padding: 14px 16px 14px; min-height: 132px; display: flex; flex-direction: column; gap: 2px; transition: background-color .6s; min-width: 0; }
 .room .chip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Each room is a box you look into: shaded under the ceiling and along the walls, and lit from
+   the ceiling while a light is on */
+.room {
+  background-image: linear-gradient(180deg, transparent calc(100% - 26px), color-mix(in oklab, var(--ink) 4%, transparent));
+  box-shadow: inset 0 14px 16px -14px rgb(0 0 0 / .55), inset 12px 0 14px -14px rgb(0 0 0 / .45), inset -12px 0 14px -14px rgb(0 0 0 / .45), inset 0 -1px 0 color-mix(in oklab, var(--ink) 9%, transparent);
+}
+.room.lit { background-image: radial-gradient(70% 95% at 50% -8%, color-mix(in oklab, var(--lamp-light) 30%, transparent), transparent 75%), linear-gradient(180deg, transparent calc(100% - 26px), color-mix(in oklab, var(--lamp-light) 8%, transparent)); }
+.room-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); gap: 6px; margin-top: auto; padding-top: 8px; }
+.room-controls + .room-chips { margin-top: 0; }
 @media (max-width: 520px) {
   .room { padding: 10px 8px; }
   .room h3 { font-size: 13px; }
@@ -1677,8 +1734,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .car-sched-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; }
 
 /* ── Look refresh (19 Nov) ── */
-/* Home: shortcuts in one row on a wide screen; the front door sits under them, picture left */
-.info-tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+/* Home: the front door sits under the house, picture left */
 #door:not(:empty) { margin-top: 16px; }
 @media (min-width: 821px) {
   /* Picture left at a fixed size (16:9, at most 560 px wide); facts as rows beside it, sharing its height; rings under them as fixed 140 px thumbnails (they used to stretch to fill the row) */
@@ -1709,6 +1765,31 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   #door { order: 1; }
   #door:not(:empty) { margin-top: 0; }
 }
+
+/* Cards that open a page: a small arrow, and they tilt towards you under the pointer */
+a.node { display: block; position: relative; color: inherit; text-decoration: none; transition: transform .25s ease, border-color .25s, box-shadow .25s; -webkit-tap-highlight-color: transparent; }
+.now-block:has(> h2 .card-link) { position: relative; transition: transform .25s ease, box-shadow .25s; }
+.card-link { color: inherit; text-decoration: none; }
+.card-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
+.card-link:focus-visible { outline: none; } .card-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.now-block [title]:not(.card-link), .now-block .net-tip { position: relative; z-index: 1; }
+a.node::after, .card-link::before {
+  content: ''; position: absolute; bottom: 14px; right: 12px; width: 6px; height: 6px; border: solid var(--faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg);
+}
+.card-link::before { top: 23px; bottom: auto; right: 18px; }
+.slots .card-link::before { display: none; }
+a.node:active { transform: scale(.98); }
+@media (hover: hover) {
+  a.node:hover, a.roof-solar:hover { border-color: var(--accent); }
+  a.roof-solar:hover { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+  .side.left a.node:hover { transform: perspective(500px) rotateY(9deg) translateY(-2px); box-shadow: -10px 14px 24px -14px rgb(0 0 0 / .6); }
+  .side.right a.node:hover { transform: perspective(500px) rotateY(-9deg) translateY(-2px); box-shadow: 10px 14px 24px -14px rgb(0 0 0 / .6); }
+  .now-block:has(> h2 .card-link):hover { transform: translateY(-2px); box-shadow: 0 14px 26px -16px rgb(0 0 0 / .6); }
+  a.node:hover::after, .now-block:hover .card-link::before { border-color: var(--accent); }
+}
+/* The panel a card led to */
+.panel.arrived { animation: arrived 1.8s ease-out; }
+@keyframes arrived { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 
 /* House-side cards: icon and name on one line, the live figure big */
 .node { box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 8px 24px -14px rgb(0 0 0 / .22); }

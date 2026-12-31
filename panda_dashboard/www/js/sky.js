@@ -134,7 +134,9 @@ window.HD = window.HD || {};
     const a = col.getBoundingClientRect(); const b = wrap.getBoundingClientRect();
     host.style.left = `${(a.left - b.left).toFixed(0)}px`;
     host.style.top = `${(a.top - b.top).toFixed(0)}px`;
-    host.style.width = `${a.width.toFixed(0)}px`;
+    const roof = col.querySelector('.roof'); const deep = parseFloat(getComputedStyle(col).getPropertyValue('--deep')) || 0;
+    host.style.width = `${(a.width + deep).toFixed(0)}px`;
+    if (roof) host.style.height = `${roof.offsetHeight.toFixed(0)}px`;
     if (!ro && window.ResizeObserver) { ro = new ResizeObserver(() => place(document.getElementById('sky-host'), document.getElementById('house'))); ro.observe(wrap); }
   }
   function reset() { if (ro) ro.disconnect(); ro = null; el = null; lastKey = ''; }

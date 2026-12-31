@@ -93,6 +93,7 @@ window.HD = window.HD || {};
     server: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h3M14 14h3"/>',
     update: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+    vacuum: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5 17.5h14"/>',
     'chevron-left': '<path d="M15 5l-7 7 7 7"/>',
     'chevron-right': '<path d="M9 5l7 7-7 7"/>',
   };
@@ -108,6 +109,12 @@ window.HD = window.HD || {};
     el.innerHTML = html; el._html = html; el._epoch = epoch;
     if (old) { const fresh = el.querySelector(keep); if (fresh && fresh.getAttribute('src') === old.getAttribute('src')) fresh.replaceWith(old); }
     return true;
+  }
+  // Rewriting a panel starts its animations over, which shows as a jump each time a number in
+  // it changes. Counting the endless ones from when the page opened keeps them in step.
+  function keepMoving(el) {
+    if (!el.getAnimations) return;
+    el.getAnimations({ subtree: true }).forEach((a) => { if (a.effect && a.effect.getTiming().iterations === Infinity) a.startTime = 0; });
   }
   const invalidate = () => { epoch++; };   // next update redraws everything (e.g. after a failed toggle)
 
@@ -126,5 +133,5 @@ window.HD = window.HD || {};
   // Same for the grid connection status (on_grid)
   const GRID_LABELS = { on_grid: 'On Grid', off_grid_auto: 'Off Grid (Auto)', off_grid_manual: 'Off Grid (Manual)' };
   const gridLabel = (s) => (s && GRID_LABELS[s]) || s;
-  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, invalidate, stateKwh, emsLabel, gridLabel };
+  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel };
 })();

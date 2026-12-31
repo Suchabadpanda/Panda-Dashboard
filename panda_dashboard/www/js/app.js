@@ -61,6 +61,7 @@ window.HD = window.HD || {};
     clearTimeout(show.t); show.t = setTimeout(() => view.classList.remove('enter'), 900);
     HD.views[name].mount(view);
     if (changed) window.scrollTo({ top: 0 });
+    if (goto) follow();
   }
 
   // Redraw at most once a second however many entities change; sensors like the
@@ -90,6 +91,30 @@ window.HD = window.HD || {};
     if (Math.abs(d) >= 1) window.scrollBy(0, d);
   }
 
+  // A card on Home opens the page with more about it, at the right panel. That page fills in
+  // as its history arrives, which moves the panel, so it's followed for a moment, unless
+  // the reader scrolls first.
+  let goto = null;
+  function follow() {
+    const el = document.querySelector(`#view [data-panel="${goto}"], #view [id="${goto}"]`); goto = null;
+    if (!el) return;
+    const t0 = performance.now(); let stopped = false; const stop = () => { stopped = true; };
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => window.addEventListener(t, stop, { once: true, passive: true }));
+    const step = () => {
+      if (stopped || !el.isConnected) return;
+      const d = el.getBoundingClientRect().top - 12;
+      if (Math.abs(d) > 2) window.scrollBy(0, d);
+      if (performance.now() - t0 < 2000) setTimeout(step, 100);
+    };
+    step();
+    const box = el.closest('.panel') || el; box.classList.add('arrived'); setTimeout(() => box.classList.remove('arrived'), 1800);
+  }
+
+  // While a finger or button is down nothing is redrawn: replacing what's under it would
+  // lose the tap
+  let pressed = 0;
+  ['pointerdown', 'pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, () => { pressed = t === 'pointerdown' ? Date.now() : 0; }, { capture: true, passive: true }));
+
   let pendingUpdate = false; let lastUpdate = 0; let missed = false;
   function scheduleUpdate() {
     if (document.hidden) { missed = true; return; }
@@ -97,7 +122,9 @@ window.HD = window.HD || {};
     pendingUpdate = true;
     const wait = Math.max(0, lastUpdate + 1000 - Date.now());
     setTimeout(() => requestAnimationFrame(() => {
-      pendingUpdate = false; lastUpdate = Date.now();
+      pendingUpdate = false;
+      if (Date.now() - pressed < 1500) { lastUpdate = Date.now() - 850; scheduleUpdate(); return; }
+      lastUpdate = Date.now();
       renderHeader();
       steady(() => HD.views[current] && HD.views[current].update());
     }), wait);
@@ -308,6 +335,7 @@ window.HD = window.HD || {};
       if (ev.type === 'click') toast('This screen is view only.');
     };
     ['click', 'keydown', 'change', 'input', 'pointerdown'].forEach((t) => document.addEventListener(t, block, true));
+    document.addEventListener('click', (ev) => { const l = ev.target.closest('a[href^="#"]'); if (l) goto = l.dataset.goto || null; });
     document.addEventListener('click', (ev) => {
       const t = ev.target.closest('[data-toggle],[data-hvac],[data-press],#open-settings');
       if (!t || t.disabled) return;
@@ -526,6 +554,6 @@ window.HD = window.HD || {};
     keepAwake();
   }
 
-  HD.app = { start, toast, refresh: () => { const v = HD.views[current]; if (v) steady(() => v.update()); } };
+  HD.app = { start, toast, refresh: () => { if (Date.now() - pressed < 1500) { scheduleUpdate(); return; } const v = HD.views[current]; if (v) steady(() => v.update()); } };
   document.addEventListener('DOMContentLoaded', start);
 })();

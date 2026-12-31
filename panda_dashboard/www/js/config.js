@@ -341,7 +341,7 @@ HD.config = {
     { name: 'Wake PC', icon: 'power', press: 'button.wake_on_lan_pc', confirm: 'Wake up the PC?' },
     { name: 'Lock PC', icon: 'lock', press: 'button.pc_lock' },
     { name: 'Mute PC', icon: 'mute', press: 'button.pc_mute' },
-    { name: 'Shut down PC', icon: 'power', press: 'button.pc_shutdown', confirm: 'Shut down the PC?', danger: true },
+    { name: 'Shut down PC', icon: 'power', press: 'button.pandapc_shutdown_pc', confirm: 'Shut down the PC?', danger: true },
   ],
   devices: {
     // Smart plugs, with what each uses and costs. `total`, `month` or `today` is its kWh counter

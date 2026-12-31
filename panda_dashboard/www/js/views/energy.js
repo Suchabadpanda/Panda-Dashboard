@@ -178,7 +178,7 @@ HD.views = HD.views || {};
       root.innerHTML = `
       <div class="kpis" id="kpis"></div>
       <div class="panel-grid energy">
-        <section class="panel wide">
+        <section class="panel wide" data-panel="power">
           <header><h2>Power today</h2><p>Shaded: ${String(t.offPeakStart).padStart(2, '0')}:00–${String(t.offPeakEnd).padStart(2, '0')}:00 at ${pence(t.offPeak)}. Above zero is power coming in (solar, grid buying, battery supplying); below zero is power going out (the house using it, the battery charging, selling to the grid).${HD.solar && HD.solar.enabled() ? ' Sunlight forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.' : ''}</p></header>
           <div id="chart-power" class="chart-box"></div>
           <div id="chart-soc" class="chart-box"></div>
@@ -193,7 +193,7 @@ HD.views = HD.views || {};
           <div id="carbon"></div>
           <div id="chart-carbon" class="chart-box"></div>
         </section>` : ''}
-        <section class="panel">
+        <section class="panel" data-panel="grid30">
           <header><h2>Grid, last 30 days</h2><p>Bought above the line, sold below.</p></header>
           <div id="chart-daily-grid" class="chart-box"></div>
         </section>
@@ -201,11 +201,11 @@ HD.views = HD.views || {};
           <header><h2>Solar and use, last 30 days</h2><p>Spikes are usually the ${esc(C().ev.name || 'car')} charging overnight.</p></header>
           <div id="chart-daily-use" class="chart-box"></div>
         </section>
-        ${hasTank() ? `<section class="panel wide tank-panel">
+        ${hasTank() ? `<section class="panel wide tank-panel" data-panel="heatpump">
           <header><h2>Hot water tank</h2><p>Last 24 hours</p></header>
           <div class="tank-body"><div id="tank"></div><div id="chart-tank" class="chart-box"></div></div>
         </section>` : ''}
-        ${HD.hpCycles && HD.hpCycles.enabled() ? '<section class="panel wide hpc-panel" id="hpc"></section>' : ''}
+        ${HD.hpCycles && HD.hpCycles.enabled() ? '<section class="panel wide hpc-panel" id="hpc" data-panel="heatpump"></section>' : ''}
       </div>`;
       this.update(); this.redraw();
     },

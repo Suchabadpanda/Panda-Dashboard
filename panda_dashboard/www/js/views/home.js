@@ -22,7 +22,7 @@ HD.views = HD.views || {};
     const on = Math.abs(power || 0) >= 0.05;
     // seconds per dash cycle: faster with more power
     const speed = on ? Math.max(0.35, 2.4 - Math.min(Math.abs(power), 8) * 0.25) : 0;
-    return `<div class="flow ${cls} ${on ? 'on' : ''} ${power < 0 ? 'rev' : ''}" style="--speed:${speed}s" aria-hidden="true"><span>${on ? label : ''}</span></div>`;
+    return `<div class="flow ${cls} ${on ? 'on' : ''} ${power < 0 ? 'rev' : ''}" style="--speed:${speed}s" aria-hidden="true"><i></i><span>${on ? label : ''}</span></div>`;
   }
 
   // Icon for a light: config `icon`, else picked from its name, so lights side by side
@@ -141,21 +141,44 @@ HD.views = HD.views || {};
     const t = S().num(r.temp); const h = S().num(r.hum);
     const motion = r.motion && S().state(r.motion) === 'on';
     const lux = r.lux != null ? S().num(r.lux) : null;
-    const lights = [lightBtn(r.light, r.lightName), ...(r.extraLights || []).map((l) => lightBtn(l.id, l.name, l.icon)), holdBtn(r, 'sleep'), holdBtn(r, 'motionOff'), acBtn(r.climate), HD.trv ? HD.trv.chip(r) : '', tvBtn(r.tv), pcBtn(r), washerChip(r), HD.dryer ? HD.dryer.chip(r.name) : '', HD.dishwasher ? HD.dishwasher.chip(r.name) : ''].join('');
+    const lights = [lightBtn(r.light, r.lightName), ...(r.extraLights || []).map((l) => lightBtn(l.id, l.name, l.icon)), holdBtn(r, 'sleep'), holdBtn(r, 'motionOff'), acBtn(r.climate), HD.trv ? HD.trv.chip(r) : '', tvBtn(r.tv), pcBtn(r), shortcutsAt(r.name)].join('');
+    const chips = [washerChip(r), HD.dryer ? HD.dryer.chip(r.name) : '', HD.dishwasher ? HD.dishwasher.chip(r.name) : '', vacChip(r)].join('');
+    const lit = [r.light, ...(r.extraLights || []).map((l) => l.id)].some((id) => id && S().state(id) === 'on');
     const delta = t == null ? '' : (t - HD.config.comfortTarget);
     // A room waiting for its sensor (config has area: but nothing's in that area yet)
     const waiting = t == null && !S().get(r.temp);
-    return `<article class="room ${r.slim ? 'slim' : ''}" style="${tint(t)}" aria-label="${esc(r.name)}">
+    return `<article class="room ${r.slim ? 'slim' : ''} ${lit ? 'lit' : ''}" style="${tint(t)}" aria-label="${esc(r.name)}">
       <header><h3>${esc(r.name)}</h3><span class="room-icons">${holdMarks(r)}${motion ? `<span class="motion" title="Someone here · since ${HD.u.time(S().get(r.motion).last_changed)}">${icon('motion')}</span>` : ''}${HD.ac ? HD.ac.badge(r.climate) : ''}</span></header>
       ${waiting ? '<p class="room-wait">Sensor not set up yet</p>' : `<p class="room-temp">${temp(t)}<small>${delta === '' ? '' : `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}`}</small></p>
       <p class="room-meta">${icon('drop')}${pct(h)}${lux != null ? ` <span class="lux" title="Light level">${icon('lux')}${Math.round(lux)} lx</span>` : ''}</p>`}
-      ${lights ? `<div class="room-controls">${lights}</div>` : ''}
+      ${lights ? `<div class="room-controls">${lights}</div>` : ''}${chips ? `<div class="room-chips">${chips}</div>` : ''}
     </article>`;
   }
 
   // A side card's live figure: what it's doing (small) over how much (big). The small line is
   // always there, so a card doesn't change height when, say, the battery goes idle.
   const nodeVal = (verb, value) => `<p class="node-val"><small>${esc(verb)}</small>${esc(value)}</p>`;
+
+  // Attributes that make a card open the page with more about it: `at` is the panel there to
+  // scroll to (a data-panel, or an element's id)
+  const PAGES = { energy: 'Energy', car: 'Car', devices: 'Devices', rooms: 'Rooms' };
+  const open = (page, at) => `href="#${page}" ${at ? `data-goto="${at}"` : ''} title="Open ${PAGES[page]}"`;
+  // The same for a card whose heading is the link; it covers the whole card
+  const openHead = (text, page, at) => `<a class="card-link" ${open(page, at)}>${text}</a>`;
+
+  // What the panels should make today, once there's a forecast: what's made plus what's still
+  // to come. After dark, tomorrow's.
+  function solarHtml(pv, e) {
+    const made = S().num(e.pvToday); const f = HD.solar && HD.solar.enabled() ? HD.solar.today() : null;
+    const line = (txt, est) => `<span>Solar · ${txt}${est ? `<span class="est">${est}</span>` : ''}</span>`;
+    if (!f) return line(`${kwh(made)} today`);
+    if (f.left >= 0.05) {
+      const p = f.total > 0 ? Math.min(100, ((made || 0) / f.total) * 100) : 0;
+      return `${line(`${kwh(made)} today`, `about ${kwh(f.total)} expected`)}<span class="pv-bar" role="img" aria-label="${Math.round(p)}% of today's estimate made so far"><i style="width:${p.toFixed(0)}%"></i></span>`;
+    }
+    const next = HD.solar.tomorrow();
+    return line(`${kwh(made)} today`, next != null ? `about ${kwh(next)} tomorrow` : '');
+  }
 
   function houseHtml() {
     const e = HD.config.energy;
@@ -194,56 +217,61 @@ HD.views = HD.views || {};
       <div class="side left">
         ${HD.garage ? HD.garage.html() : ''}
         <div class="link">
-        <div class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}">
-          <div class="cell" style="--soc:${soc ?? 0}%"><span>${pct(soc)}</span></div>
+        <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc')}>
+          <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct(soc)}</span></div>
           <h4>Battery</h4>
           ${nodeVal(bat > 0.05 ? 'Charging' : bat < -0.05 ? 'Supplying' : '', Math.abs(bat) > 0.05 ? kw(bat) : 'Idle')}
           <p class="sub">${soc != null ? `${(soc / 100 * cap).toFixed(1)} of ${cap.toFixed(1)} kWh` : ''}</p>
-        </div>
+        </a>
         ${flow('f-battery', -bat, kw(bat))}
         </div>
         <div class="link">
-        <div class="node grid ${grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : ''}">
+        <a class="node grid ${grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : ''}" ${open('energy', 'grid30')}>
           <div class="node-head"><svg class="pylon" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2L10 46M20 2l10 44M6 14h28M9 26h22M14 14l12 12M26 14L14 26M12 36h16"/></svg><h4>Grid</h4></div>
           ${nodeVal(grid > 0.05 ? 'Importing' : grid < -0.05 ? 'Exporting' : '', Math.abs(grid) > 0.05 ? kw(grid) : 'Balanced')}
           <p class="sub">${esc(HD.u.gridLabel(S().state(e.gridStatus)) || '')}</p>
-        </div>
+        </a>
         ${flow('f-grid', grid, kw(grid))}
         </div>
       </div>
 
       <div class="house">
         <div class="roof ${pv > 0.05 ? 'generating' : ''}">
-          <div class="panels" aria-hidden="true">${'<i></i>'.repeat(10)}</div>
-          <p><strong>${pv > 0.05 ? kw(pv) : 'No sun'}</strong><span>Solar · ${kwh(S().num(e.pvToday))} today</span></p>
+          <i class="roof-side" aria-hidden="true"></i>
+          <i class="gable" aria-hidden="true"></i>
+          <svg class="eaves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L50 0L100 100"/></svg>
+          <div class="panels" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
+          <a class="roof-solar" ${open('energy', 'power')}><strong>${pv > 0.05 ? kw(pv) : 'No sun'}</strong>${solarHtml(pv, e)}</a>
           <p class="house-load">House using <strong>${kw(load)}</strong></p>
+          ${flow('f-solar', pv, '')}
+          <div class="house-btns left">${shortcutsAt('house', (sc) => !sc.toggle)}</div>
+          <div class="house-btns right">${shortcutsAt('house', (sc) => sc.toggle)}</div>
         </div>
-        ${flow('f-solar', pv, '')}
-        <div class="floors">${floors}</div>
+        <div class="walls"><i class="wall-side" aria-hidden="true"></i><div class="floors">${floors}</div></div>
         ${legendHtml()}
       </div>
 
       <div class="side right">
         <div class="link">
         ${flow('f-hp', hpOn ? hpP : 0, kw(hpP))}
-        <div class="node heatpump ${hpOn ? 'running' : ''} mode-${hpm.key}">
+        <a class="node heatpump ${hpOn ? 'running' : ''} mode-${hpm.key}" ${open('energy', 'heatpump')}>
           <div class="node-head"><svg class="fan" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="7" width="42" height="34" rx="4"/><circle cx="24" cy="24" r="11"/><path d="M24 24c0-6 3-9 6-9M24 24c6 0 9 3 9 6M24 24c0 6-3 9-6 9M24 24c-6 0-9-3-9-6"/></svg><h4>Heat pump</h4></div>
           ${hpOn ? nodeVal(hpm.label, kw(hpP)) : nodeVal(hpP >= 0.05 ? `${kw(hpP)} standby` : '', 'Resting')}
           ${HD.heatpump.lampsHtml(hpm)}
           <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
           <p class="sub">Tank ${temp(tank)}${outside != null ? `<br>Outside ${temp(outside)}` : ''}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
           ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar when idle${hpPress.running ? '; it reads lower while the water pump runs' : ''})">Pressure ${hpPress.bar.toFixed(1)} bar${hpPress.running ? ' · pump on' : ''}</p>` : ''}
-        </div>
+        </a>
         </div>
         <div class="link">
         ${flow('f-ev', evP, kw(evP))}
-        <div class="node ev ${evP > 0.1 ? 'running' : ''}">
+        <a class="node ev ${evP > 0.1 ? 'running' : ''}" ${open('car')}>
           <svg class="car" viewBox="0 0 56 32" aria-hidden="true"><path d="M4 22v-5l6-2 7-8h20l9 8 6 2v5z"/><circle cx="15" cy="24" r="4"/><circle cx="42" cy="24" r="4"/></svg>
           <h4>${HD.car && HD.car.who() === 'guest' ? 'Guest car' : esc(HD.config.ev.name || 'Car')}</h4>
           <p>${evP > 0.1 ? `Charging ${kw(evP)}` : evState === 'not_connected' ? 'Not plugged in' : esc((evState || '').replace(/_/g, ' '))}</p>
           ${evCharge(evP)}
           <p class="sub">${evP > 0.1 ? 'This' : 'Last'} session ${kwh(S().num(HD.config.ev.session))}</p>
-        </div>
+        </a>
         </div>
       </div>
     </div>`;
@@ -360,50 +388,62 @@ HD.views = HD.views || {};
     </section>`;
   }
 
-  function tile(icon_, value, label, cls = '') {
-    return `<div class="info-tile ${cls}">${icon(icon_)}<strong>${value}</strong><span>${label}</span></div>`;
+  // Robot vacuum, on the room tile with the appliances (config.vacuum.room, else the washing
+  // machine's room): Dreame state and room when the integration is set up, else the dock
+  // socket's power. Opens the vacuum's plan on Rooms.
+  function vacRoom() {
+    const all = HD.config.floors.flatMap((f) => f.rooms); const named = (n) => n && all.find((r) => r.name === n);
+    return named((HD.config.vacuum || {}).room) || named((HD.config.washer || {}).room) || all.find((r) => r.washer) || all.filter((r) => !r.slim).pop();
   }
-
-  // Robot vacuum: Dreame state and room when the integration is set up, else the dock socket's power
-  function vacTile(plugW) {
-    if (!(HD.vacuum && HD.vacuum.configured())) return tile('gauge', plugW == null ? '–' : plugW > 5 ? 'Charging' : 'Docked', 'Robot vacuum');
-    const v = HD.vacuum.info();
-    const room = v.current ? (HD.vacuum.rooms().find((r) => r.id === v.current) || {}).name : null;
-    const text = { cleaning: room ? `Cleaning ${room}` : 'Cleaning', returning: 'Returning', docked: 'Docked', paused: 'Paused', idle: 'Idle', error: 'Needs attention' }[v.state] || (v.available ? HD.u.cap(v.state) : 'Offline');
-    const label = `Robot vacuum${v.battery != null ? ` · ${Math.round(v.battery)}%` : ''}`;
-    return `<a class="info-tile-link" href="#rooms" data-plan-goto="vac">${tile('gauge', esc(text), label, v.state === 'error' ? 'warn' : v.state === 'cleaning' ? 'good' : '')}</a>`;
+  function vacChip(r) {
+    const set = HD.vacuum && HD.vacuum.configured(); const plug = HD.config.devices.vacuumPower;
+    if ((!set && !plug) || r !== vacRoom()) return '';
+    let text; let cls = ''; let tip = 'Robot vacuum';
+    if (set) {
+      const v = HD.vacuum.info();
+      const at = v.current ? (HD.vacuum.rooms().find((x) => x.id === v.current) || {}).name : null;
+      text = { cleaning: at ? `cleaning ${at}` : 'cleaning', returning: 'returning', docked: 'docked', paused: 'paused', idle: 'idle', error: 'needs attention' }[v.state] || (v.available ? String(v.state) : 'offline');
+      cls = v.state === 'error' ? 'warn' : v.state === 'cleaning' ? 'on' : '';
+      if (v.battery != null) tip += ` · battery ${Math.round(v.battery)}%`;
+    } else { const w = S().num(plug); text = w == null ? 'offline' : w > 5 ? 'charging' : 'docked'; }
+    return `<a class="chip status vac-chip ${cls}" href="#rooms" data-plan-goto="vac" title="${esc(tip)}">${icon('vacuum')}Vacuum · ${esc(text)}</a>`;
   }
 
   // ── Shortcuts (config.shortcuts) ──
-  // { name, icon, confirm?, and one of:
+  // { name, icon, confirm?, room?, and one of:
   //   toggle: entity          — flip it (input_boolean, switch, …); shows on/off
   //   press: button entity    — press it
   //   service: 'domain.svc', entities: [ids] | 'lights' — call a service on those
   //     ('lights' = every room light in config.floors) }
+  // Drawn as small buttons in the house: on their `room`'s tile, else a `press` one goes with
+  // the PC (the room with `pc`; its wake and shutdown are that room's power button already,
+  // so those two are left out), and the rest are for the whole house, at the foot of the roof:
+  // toggles on the right, the others on the left.
   // Every light the dashboard knows: room tiles (light / extraLights) and the floor plan's rooms
   const roomLights = () => [...new Set([
     ...HD.config.floors.flatMap((f) => f.rooms.flatMap((r) => [r.light, ...(r.extraLights || []).map((l) => l.id)])),
     ...(HD.config.floorplan ? HD.config.floorplan.floors.flatMap((f) => f.rooms.flatMap((r) => r.lights || [])) : []),
   ].filter(Boolean))];
   function shortcutTargets(sc) { return sc.entities === 'lights' ? roomLights() : [].concat(sc.entities || []); }
-  function shortcutHtml(sc, i) {
-    let sub = ''; let cls = ''; let ok = true;
-    if (sc.toggle) {
-      const on = S().state(sc.toggle) === 'on'; ok = !!S().get(sc.toggle) && S().state(sc.toggle) !== 'unavailable';
-      sub = ok ? (on ? 'On' : 'Off') : 'Unavailable'; cls = on ? 'good' : '';
-    } else if (sc.press) {
-      ok = !!S().get(sc.press) && S().state(sc.press) !== 'unavailable';
-      sub = ok ? (sc.hint || '') : 'Unavailable';
-    } else if (sc.service) {
-      const ids = shortcutTargets(sc);
-      const lit = ids.filter((id) => S().state(id) === 'on').length;
-      sub = sc.entities === 'lights' ? (lit ? `${lit} on now` : 'All off') : (sc.hint || '');
-    }
-    const TONES = { lightsoff: 'var(--s-solar)', bulb: 'var(--s-solar)', snow: 'var(--cool)', flame: 'var(--warm)', mute: 'var(--c5)', power: 'var(--accent)', lock: 'var(--warning)' };
-    const tone = sc.tone || (sc.danger ? 'var(--critical)' : (TONES[sc.icon] || 'var(--accent)'));
-    return `<button class="info-tile shortcut ${cls} ${sc.danger ? 'danger' : ''}" style="--tone:${tone}" data-shortcut="${i}" ${ok ? '' : 'disabled'}>
-      ${icon(sc.icon || 'power')}<strong>${esc(sc.name)}</strong><span>${esc(sub)}</span></button>`;
+  function shortcutPlace(sc) {
+    const all = HD.config.floors.flatMap((f) => f.rooms);
+    if (sc.room && all.some((r) => r.name === sc.room)) return sc.room;
+    const r = sc.press && all.find((x) => x.pc);
+    if (!r) return 'house';
+    return [r.pc.wake, r.pc.shutdown].includes(sc.press) ? null : r.name;
   }
+  function shortcutBtn(sc, i, big) {
+    let sub = ''; let on = false; let ok = true;
+    if (sc.toggle || sc.press) ok = !!S().get(sc.toggle || sc.press) && S().state(sc.toggle || sc.press) !== 'unavailable';
+    if (sc.toggle) { on = ok && S().state(sc.toggle) === 'on'; sub = ok ? (on ? 'on' : 'off') : 'unavailable'; }
+    else if (sc.press) sub = ok ? '' : 'unavailable';
+    else if (sc.entities === 'lights') { const lit = shortcutTargets(sc).filter((id) => S().state(id) === 'on').length; sub = lit ? `${lit} on` : 'all off'; }
+    const TONES = { snow: 'var(--cool)', flame: 'var(--warm)', lightsoff: 'var(--s-solar)', bulb: 'var(--s-solar)' };
+    const tone = sc.tone || (sc.danger ? 'var(--critical)' : TONES[sc.icon] || 'var(--accent)');
+    const tip = `${sc.name}${sub ? `: ${sub}` : ''}`;
+    return `<button class="chip appliance ${big ? 'house-btn' : 'icon-only'} short-btn ${on ? 'on' : ''}" style="--tone:${tone}" data-shortcut="${i}" ${ok ? '' : 'disabled'} ${sc.toggle ? `aria-pressed="${on}"` : ''} aria-label="${esc(tip)}" title="${esc(tip)}">${icon(sc.icon || 'power')}${big ? `<span>${esc(sc.name)}<small>${esc(sub)}</small></span>` : ''}</button>`;
+  }
+  const shortcutsAt = (where, pick = () => true) => (HD.config.shortcuts || []).map((sc, i) => (shortcutPlace(sc) === where && pick(sc) ? shortcutBtn(sc, i, where === 'house') : '')).join('');
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-shortcut]'); if (!b) return;
     const sc = (HD.config.shortcuts || [])[+b.dataset.shortcut]; if (!sc) return;
@@ -449,7 +489,7 @@ HD.views = HD.views || {};
     const title = 'Planned by E.ON Next for the car. The whole house gets the cheap rate during a slot.';
     return `
       <section class="now-block slots" title="${esc(title)}">
-        <h2>Cheap charging slots${rate != null ? ` <span class="slot-rate">${pence(rate)}</span>` : ''}</h2>
+        <h2>${openHead('Cheap charging slots', 'car')}${rate != null ? ` <span class="slot-rate">${pence(rate)}</span>` : ''}</h2>
         ${rows ? `<ul class="slot-list">${rows}</ul>` : '<p class="slot-none">No slots planned</p>'}
       </section>`;
   }
@@ -490,7 +530,7 @@ HD.views = HD.views || {};
       ? '. "Expected" is what a typical heat pump would manage at the same water and outdoor temperatures: a yardstick, not a measurement' : '';
     return `
       <section class="now-block cop" title="${esc(title + expNote)}">
-        <h2>Heat pump COP</h2>
+        <h2>${openHead('Heat pump COP', 'energy', 'heatpump')}</h2>
         <div class="cop-main">
           <div><span>Heating</span><b>${f(c.heating)}</b>${ex(exp.heating)}</div>
           <div><span>Hot water</span><b>${f(c.hotWater)}</b>${ex(exp.hotWater)}</div>
@@ -551,16 +591,6 @@ HD.views = HD.views || {};
             ${ticks}
           </div>
         </div>`;
-  }
-
-  function tilesHtml() {
-    const d = HD.config.devices;
-    const vac = S().num(d.vacuumPower);
-    const shortcuts = (HD.config.shortcuts || []).map(shortcutHtml).join('');
-    return `<section class="around"><h2>Shortcuts</h2><div class="info-tiles">
-      ${shortcuts}
-      ${vacTile(vac)}
-    </div></section>`;
   }
 
   // Yesterday's net cost under today's
@@ -663,7 +693,7 @@ HD.views = HD.views || {};
         <ul>${alerts.map(([ic, txt, lvl]) => `<li class="${lvl}">${icon(ic)}${esc(txt)}</li>`).join('')}</ul>
       </section>` : ''}
       <section class="now-block battery">
-        <h2>Battery</h2>
+        <h2>${openHead('Battery', 'energy', 'chart-soc')}</h2>
         <p class="big">${pct(soc)}<small>${bat > 0.05 ? ' charging' : bat < -0.05 ? ' discharging' : ''}</small></p>
         <dl class="bat-facts">
           <div><dt>${bat > 0.05 ? 'Charging at' : bat < -0.05 ? 'Discharging at' : 'Power'}</dt><dd>${Math.abs(bat) >= 0.05 ? kw(Math.abs(bat)) : 'Idle'}</dd></div>
@@ -675,7 +705,7 @@ HD.views = HD.views || {};
       </section>
       ${slotsBlock(now)}
       <section class="now-block today">
-        <h2>Today so far</h2>
+        <h2>${openHead('Today so far', 'energy', 'power')}</h2>
         <dl>
           <div class="k-solar"><dt>Solar</dt><dd>${kwh(pvT)}</dd></div>
           <div class="k-load"><dt>House used</dt><dd>${kwh(loadT)}</dd></div>
@@ -692,7 +722,7 @@ HD.views = HD.views || {};
   HD.views.home = {
     title: 'Home',
     mount(root) {
-      root.innerHTML = '<div id="greeting"></div><div class="home-grid"><div class="home-main"><div class="house-wrap"><div id="sky-host" aria-hidden="false"></div><div id="house"></div></div><div id="tiles"></div><div id="door"></div></div><aside id="now" class="now"></aside></div>';
+      root.innerHTML = '<div id="greeting"></div><div class="home-grid"><div class="home-main"><div class="house-wrap"><div id="sky-host" aria-hidden="false"></div><div id="house"></div></div><div id="door"></div></div><aside id="now" class="now"></aside></div>';
       if (HD.sky) HD.sky.reset();
       this.update();
     },
@@ -701,14 +731,14 @@ HD.views = HD.views || {};
       if (!house) return;
       if (HD.washer) HD.washer.maybeLoad();
       if (HD.dryer) HD.dryer.maybeLoad();
-      HD.u.setHTML(house, houseHtml());
+      if (HD.solar) HD.solar.load().then((fetched) => { if (fetched) HD.app.refresh(); });
+      if (HD.u.setHTML(house, houseHtml())) HD.u.keepMoving(house);
       if (HD.sky) HD.sky.place(document.getElementById('sky-host'), house);
       HD.u.setHTML(now, nowHtml());
       // The doorbell picture element is kept so it isn't re-fetched (and the camera isn't
       // asked for a frame) on every update
       HD.u.setHTML(document.getElementById('door'), HD.doorbell ? HD.doorbell.cardHtml() : '', '.door-pic img');
       HD.u.setHTML(document.getElementById('greeting'), greetingHtml());
-      HD.u.setHTML(document.getElementById('tiles'), tilesHtml());
     },
   };
 })();

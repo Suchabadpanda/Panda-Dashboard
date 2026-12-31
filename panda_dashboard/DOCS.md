@@ -112,8 +112,9 @@ only the postcode district is sent.
 
 ## Solar forecast
 
-Energy shows what the panels should make: a dashed line on **Power today**, and the kWh expected by
-tonight and tomorrow. In `config.js`, one entry per string:
+Home's roof shows today's solar so far beside the total expected for the day, with a bar (after dark,
+tomorrow's estimate). Energy shows a dashed line on **Power today**, and the kWh expected by tonight
+and tomorrow. In `config.js`, one entry per string:
 
 ```js
 solarForecast: {
@@ -131,6 +132,19 @@ account). Your home's position is sent to it, rounded to about 1 km; leave `sola
 nothing is sent. What each string makes of that sunlight is learned from its own last 28 days, hour
 by hour, so shade and a tilt that's a little out are allowed for. On dull winter days expect it to
 be out by a third or so either way.
+
+## Home: shortcuts and cards
+
+`shortcuts` in `config.js` are small buttons in the house:
+
+- toggles for the whole house (such as all AC) sit at the right foot of the roof, just above the rooms
+- other whole-house ones (such as all lights off) sit at the left
+- `press` ones (lock or mute the PC) go on the tile of the room that has `pc`. Its wake and shutdown are that room's power button already, so they aren't repeated.
+- `room: 'Office'` on any of them puts it on that room's tile instead
+
+The robot vacuum's status is on the tile with the washing machine; `vacuum.room` moves it. The solar
+figure and the battery, grid, heat pump and car cards open the page with more about them, at the right
+panel. Animations stop on devices set to reduce motion.
 
 ## Smart plugs and appliances
 
