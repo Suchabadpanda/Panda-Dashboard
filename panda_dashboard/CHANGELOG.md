@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.176
+- Devices: lifetime use of each plug and appliance, from its own counter where it has one
+
 ## 0.3.175
 - Home: a solid house with the roof in line with the rooms, expected solar for the day, cards that open their page, shortcuts moved into the house
 
