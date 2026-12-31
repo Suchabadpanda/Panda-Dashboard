@@ -689,7 +689,8 @@ HD.views = HD.views || {};
       if (v != null && v < 15) alerts.push(['alert', `${S().attr(id, 'friendly_name') || id} is at ${Math.round(v)}%`, 'warning']);
     });
 
-    return `
+    // Two groups: side by side on a wide screen, one after the other (as if not there) elsewhere
+    return `<div class="now-col">
       ${alerts.length ? `<section class="now-block alerts">
         <h2>Attention <span class="count">${alerts.length}</span></h2>
         <ul>${alerts.map(([ic, txt, lvl]) => `<li class="${lvl}">${icon(ic)}${esc(txt)}</li>`).join('')}</ul>
@@ -706,6 +707,7 @@ HD.views = HD.views || {};
         <div class="soc-bar" role="meter" aria-label="Battery charge" aria-valuenow="${soc ?? 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc ?? 0}%"></i></div>
       </section>
       ${slotsBlock(now)}
+      </div><div class="now-col">
       <section class="now-block today">
         <h2>${openHead('Today so far', 'energy', 'power')}</h2>
         <dl>
@@ -718,7 +720,7 @@ HD.views = HD.views || {};
         ${yesterdayHtml()}
         ${importBar(d, t)}
       </section>
-      ${copBlock()}`;
+      ${copBlock()}</div>`;
   }
 
   HD.views.home = {
