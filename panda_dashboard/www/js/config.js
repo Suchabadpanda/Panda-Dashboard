@@ -130,6 +130,7 @@ HD.config = {
     soc: 'sensor.sigen_plant_battery_state_of_charge',
     soh: 'sensor.sigen_plant_battery_state_of_health',
     capacity: 'sensor.sigen_plant_rated_energy_capacity',  // kWh; or batteryKwh: 27.1
+    // shortAlert: 1,                                        // £ likely to be bought at the day rate before Home warns (false = off)
     // batteryReserve: 5,                                    // % the battery plan keeps back (discharge cut-off)
     cellTemp: 'sensor.sigen_plant_ess_average_cell_temperature',
     inverterTemp: 'sensor.sigen_inverter_pcs_internal_temperature',

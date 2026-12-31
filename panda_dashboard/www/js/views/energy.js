@@ -121,7 +121,8 @@ HD.views = HD.views || {};
       head = `${pct(p.target)}<small> is enough</small>`;
       text = `Charging to ${pct(p.target)} (${kwh(p.chargeKwh, 1)}, ${gbp(p.chargeCost)} at ${pence(t.offPeak)}) covers ${dayName} until ${hm(w.next)} with about ${pct(p.leftPct)} left.${p.target < 100 ? ` A full charge would leave ${pct(p.fullLeftPct)}, carried over to the next day.` : ''}`;
     }
-    return `<p class="big">${head}</p><p class="plan-text">${text}</p>
+    const cold = HD.battery.coldText(p);
+    return `<p class="big">${head}</p><p class="plan-text">${text}</p>${cold ? `<p class="plan-text">${esc(cold)}.</p>` : ''}
       <dl class="cop-facts plan-facts">
         <div><dt>House use</dt><dd>${kwh(s.used, 1)}</dd></div>
         <div><dt>Solar${p.forecastUsed ? '' : ' (avg)'}</dt><dd>~${kwh(s.solar, 1)}</dd></div>
@@ -141,6 +142,7 @@ HD.views = HD.views || {};
   }
 
   // The two panels fed by a forecast: drawn on their own when theirs arrives, not with the rest
+  let planWeather = null;
   function showPlan() { const pl = document.getElementById('plan'); if (pl) { HD.u.setHTML(pl, planHtml()); drawPlan(); } }
   function showCarbon() {
     const cb = document.getElementById('carbon');
@@ -184,7 +186,7 @@ HD.views = HD.views || {};
           <div id="chart-soc" class="chart-box"></div>
         </section>
         <section class="panel plan-panel">
-          <header><h2>Battery plan</h2><p>For the peak hours after the next cheap window. Estimated from the last 7 days' use (car charging left out) and ${HD.solar && HD.solar.enabled() ? 'the solar forecast' : 'the hourly cloud forecast'}.</p></header>
+          <header><h2>Battery plan</h2><p>For the peak hours after the next cheap window. Estimated from the last 7 days' use (car charging left out), how cold it will be and ${HD.solar && HD.solar.enabled() ? 'the solar forecast' : 'the hourly cloud forecast'}.</p></header>
           <div id="plan"></div>
           <div id="chart-plan" class="chart-box"></div>
         </section>
@@ -220,6 +222,8 @@ HD.views = HD.views || {};
     // Only the tank and heat pump cycling figures follow live states; the other charts redraw on data refresh
     update() {
       HD.u.setHTML(document.getElementById('kpis'), kpisHtml());
+      // The tracker's weather figures can arrive after the plan was drawn
+      const wx = HD.tracker && HD.tracker.weather; if (wx !== planWeather) { planWeather = wx; showPlan(); }
       const tk = document.getElementById('tank'); if (tk && hasTank()) HD.u.setHTML(tk, tankHtml());
       // Redraw the tank chart only when the reading itself changes
       if (tk && hasTank() && S().num(C().heatPump.tankTemp) !== tankDrawn) drawTank();

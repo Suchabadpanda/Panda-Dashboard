@@ -675,6 +675,7 @@ HD.views = HD.views || {};
     if (lastBackup && Date.now() - Date.parse(lastBackup) > 8 * 864e5) alerts.push(['alert', `No HA backup since ${ago(lastBackup)}`, 'warning']);
     if (S().state(HD.config.heatPump.legionella) === 'on') alerts.push(['flame', 'Legionella cycle running', 'info']);
     alerts.push(...HD.heatpump.pressureAlerts());
+    if (HD.battery) alerts.push(...HD.battery.alerts());
     if (HD.doorbell) alerts.push(...HD.doorbell.alerts());
     if (HD.dishwasher) alerts.push(...HD.dishwasher.alerts());
     if (HD.vacuum && HD.vacuum.alerts) alerts.push(...HD.vacuum.alerts());

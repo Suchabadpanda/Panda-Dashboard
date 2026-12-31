@@ -116,6 +116,15 @@ to carry the house through the peak hours after it, from the last 7 days' use (c
 out) and the solar forecast below, or the weather entity's hourly cloud forecast without one. It's advice only; it doesn't change the
 battery's settings. `energy.batteryReserve` (%) is what it keeps back (default 5).
 
+With the Energy Tracker add-on, the plan allows for how cold it will be: the tracker's "extra use per
+°C colder" for the heat pump, times how much colder (or milder) the day's forecast is than the last 7
+days were. The card says so when it makes 1 kWh or more of difference. The tracker is found through
+the Supervisor, so other users who aren't administrators see the plan without it.
+
+From nine hours before the cheap window until it ends, Home's Attention says so when even a full
+battery is likely to run out, if that means buying £1 or more at the day rate. `energy.shortAlert`
+changes the amount; `false` turns it off.
+
 **Grid carbon** needs `carbon: { postcode: 'SW1A' }` (the first half of your postcode). It
 fetches the regional forecast from the GB Carbon Intensity API (api.carbonintensity.org.uk);
 only the postcode district is sent.

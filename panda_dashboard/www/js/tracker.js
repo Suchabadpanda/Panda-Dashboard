@@ -10,6 +10,8 @@
  * the browser is already signed in to when the dashboard runs as an add-on panel.
  *
  * HD.tracker.cop → { today, yesterday, month, year, design, hotWater, heating, eta, metered, meteredFrom } or null
+ * HD.tracker.weather → the heat pump against the weather: { perDegree (kWh a day more per °C colder),
+ *   week (mean outdoor °C of the last 7 whole days), weekKwh (its kWh a day then), warmDay } or null
  * HD.tracker.income → today's extra income (Axle events etc.) { gbp, entries, pending, estimated, netAfter } or null
  * HD.tracker.incomeYesterday → the same for yesterday (from /api/income's entries) or null
  */
@@ -20,7 +22,7 @@ window.HD = window.HD || {};
   let base = null;          // the tracker's ingress path, once found
   let slug = null;          // its add-on id, for a link to it
   let tried = 0;            // when the last look-up that found nothing ran
-  const state = { cop: null, income: null, incomeYesterday: null, loadedAt: 0 };
+  const state = { cop: null, weather: null, income: null, incomeYesterday: null, loadedAt: 0 };
 
   // The last figures and the tracker's address are kept in this browser, so the card shows
   // at once when the page opens (with its "Updated" time) while fresh ones load, and the
@@ -32,12 +34,12 @@ window.HD = window.HD || {};
       if (!saved) return;
       if (saved.base && !base) { base = saved.base; slug = saved.slug || null; }
       if (saved.loadedAt && new Date(saved.loadedAt).toDateString() === new Date().toDateString() && !state.cop) {
-        Object.assign(state, { cop: saved.cop || null, income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
+        Object.assign(state, { cop: saved.cop || null, weather: saved.weather || null, income: saved.income || null, incomeYesterday: saved.incomeYesterday || null, loadedAt: saved.loadedAt });
       }
     } catch (e) { /* storage blocked or damaged: start afresh */ }
   }
   function save() {
-    try { localStorage.setItem(LS, JSON.stringify({ base, slug, cop: state.cop, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(LS, JSON.stringify({ base, slug, cop: state.cop, weather: state.weather, income: state.income, incomeYesterday: state.incomeYesterday, loadedAt: state.loadedAt })); } catch (e) { /* storage blocked */ }
   }
   function forgetBase() {
     base = null;
@@ -97,17 +99,26 @@ window.HD = window.HD || {};
   // /api/heating covers whole days that are over (yesterday, this month, the year), and is the
   // tracker's largest answer by far: asked for once an hour and after midnight, not every time.
   let heat = null; let heatAt = 0;
+  // From its days: the last 7 whole ones (at least 5 of them) and the fitted kWh per °C
+  function weatherOf(h) {
+    if (!h || !(h.per_degree_colder_kwh > 0)) return null;
+    const from = new Date(); from.setDate(from.getDate() - 7); const first = isoDay(from); const today = isoDay(Date.now());
+    const days = (h.points || []).filter((p) => p.day >= first && p.day < today && p.temperature != null && p.kwh != null);
+    if (days.length < 5) return null;
+    const mean = (k) => days.reduce((a, p) => a + p[k], 0) / days.length;
+    return { perDegree: h.per_degree_colder_kwh, week: mean('temperature'), weekKwh: mean('kwh'), warmDay: h.warm_day_kwh ?? null };
+  }
   async function heatingFigures() {
     const day = new Date().toDateString();
     if (heat && heat.day === day && Date.now() - heatAt < 3600e3) return heat;
     const h = await getJson('/api/heating');
-    heat = { day, eff: h && h.efficiency, design: h && h.design }; heatAt = Date.now();
+    heat = { day, eff: h && h.efficiency, design: h && h.design, weather: weatherOf(h) }; heatAt = Date.now();
     if (!heat.eff) heatAt = 0;    // not worked out yet: ask again next time
     return heat;
   }
   async function loadNow() {
     if (HD.config.tracker === false) return;
-    if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
+    if (S().mode === 'demo') { state.cop = HD.demo.trackerCop || null; state.weather = HD.demo.trackerWeather || null; state.income = HD.demo.trackerIncome || null; state.incomeYesterday = HD.demo.trackerIncomeYesterday || null; HD.store.emit(null); return; }
     if (S().mode !== 'live' || !(await findTracker())) { retrySoon(); return; }
     try {
       const [today, heating, extra] = await Promise.all([getJson('/api/today'), heatingFigures(), getJson('/api/income').catch(() => null)]);
@@ -123,6 +134,7 @@ window.HD = window.HD || {};
       } : null;
       const t = today && today.by_device && today.by_device.parts && today.by_device.parts.heat_pump;
       const eff = heating.eff;
+      state.weather = heating.weather;
       const tEff = t && t.efficiency;
       // The tracker leaves today's COP out while it works its figures out again (after a
       // restart, say): keep the last one from today meanwhile, and ask again soon
@@ -228,7 +240,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
+  HD.tracker = { init, load, tariffs, rates, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

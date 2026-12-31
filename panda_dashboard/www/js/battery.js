@@ -4,7 +4,10 @@
  *
  * An estimate, hour by hour:
  *   use    the house's average for that hour over the last 7 whole days, car charging left out
- *          (totals.load − totals.ev, hourly statistics).
+ *          (totals.load − totals.ev, hourly statistics), then adjusted for how cold it will be:
+ *   cold   the Energy Tracker's extra heat pump kWh a day per °C colder × how much colder the
+ *          forecast is than those 7 days were, spread evenly over the day. Needs the tracker and
+ *          an hourly forecast a day long; without them the 7-day average stands.
  *   solar  the best of the last 14 days for that hour, scaled by the hourly cloud forecast
  *          (Kasten–Czeplak: × (1 − 0.75·cloud^3.4)); without a forecast, the 7-day average.
  *   battery  config energy.capacity (else energy.batteryKwh), kept above energy.batteryReserve %
@@ -12,6 +15,9 @@
  *          grid then, as the SigenStor is set up).
  * The plan is the lowest charge (in 5% steps, plus 5% for forecast error) that buys no more at
  * peak than a full charge would. Charging more doesn't cost extra at peak, it just carries over.
+ *
+ * HD.battery.alerts() → Attention item when even a full charge is likely to leave energy.shortAlert
+ *   (£, default 1; false = off) or more to buy at peak: from 9 hours before the cheap window until it ends.
  */
 window.HD = window.HD || {};
 
@@ -75,13 +81,34 @@ window.HD = window.HD || {};
     return { start, end, next };
   }
 
-  // Run the battery through [from, to) starting with e kWh; hours already in the cheap window don't discharge
-  function simulate(e, from, to, cap, reserve, trace) {
+  // How much more (or less) the heat pump will use over the 24 hours to `end` than it did on an
+  // average day of the last 7, from the forecast: { kwh, temp, week } or null when it can't be told.
+  // Where the forecast starts later than that, its first 24 hours: always day and night together,
+  // as a day's average is what the week's is
+  const BASE_C = 15.5;      // the tracker's base: above this no heating is needed
+  const COVER = 22;         // hours of the 24 the forecast has to have
+  function coldEffect(end) {
+    const w = HD.tracker && HD.tracker.weather;
+    if (!w || !(w.perDegree > 0) || !forecast) return null;
+    const f = String(S().attr(C().weather, 'temperature_unit') || '').includes('F');
+    const from = Math.max(end - 24 * H, Math.min(...forecast.map((x) => Date.parse(x.datetime))));
+    const temps = forecast.filter((x) => { const ts = Date.parse(x.datetime); return ts >= from && ts < from + 24 * H && Number.isFinite(x.temperature); })
+      .map((x) => (f ? (x.temperature - 32) / 1.8 : x.temperature));
+    if (temps.length < COVER) return null;
+    const temp = temps.reduce((a, b) => a + b, 0) / temps.length;
+    const more = w.perDegree * (Math.min(BASE_C, w.week) - Math.min(BASE_C, temp));
+    // Milder weather can only take away the heating, not the hot water
+    return { kwh: Math.max(more, -Math.max(0, w.weekKwh - (w.warmDay || 0))), temp, week: w.week };
+  }
+
+  // Run the battery through [from, to) starting with e kWh; hours already in the cheap window don't discharge.
+  // extra: kWh a day on top of the 7-day average
+  function simulate(e, from, to, cap, reserve, trace, extra = 0) {
     let imp = 0; let exp = 0; let used = 0; let solar = 0; let fromBat = 0; let runOut = null; let impCost = 0; let expCredit = 0;
     for (let ts = from; ts < to; ts = Math.floor(ts / H) * H + H) {
       const slotEnd = Math.min(to, Math.floor(ts / H) * H + H);
       const f = (slotEnd - ts) / H; const hourStart = Math.floor(ts / H) * H;
-      const u = hist.use[new Date(ts).getHours()] * f; const pv = solarAt(hourStart) * f;
+      const u = Math.max(0, hist.use[new Date(ts).getHours()] + extra / 24) * f; const pv = solarAt(hourStart) * f;
       used += u; solar += pv;
       const t = HD.tariff.tariffAt(ts);
       let net = u - pv;
@@ -110,7 +137,8 @@ window.HD = window.HD || {};
     // Until the window starts the battery keeps serving the house
     const before = now < w.start ? simulate((soc / 100) * cap, now, w.start, cap, reserve) : { e: (soc / 100) * cap };
     const atStart = before.e;
-    const run = (pct, trace) => simulate(Math.max(atStart, (pct / 100) * cap), w.end, w.next, cap, reserve, trace);
+    const cold = coldEffect(w.next);
+    const run = (pct, trace) => simulate(Math.max(atStart, (pct / 100) * cap), w.end, w.next, cap, reserve, trace, cold ? cold.kwh : 0);
     const full = run(100);
     let target = 100;
     for (let p = 0; p <= 100; p += 5) { if (run(p).imp <= full.imp + 0.25) { target = p; break; } }
@@ -123,10 +151,35 @@ window.HD = window.HD || {};
     const t = HD.tariff.tariffAt(w.start);
     return {
       cap, soc, atStartPct: (atStart / cap) * 100, window: w, target, chargeKwh, chargeCost: chargeKwh * t.offPeak,
-      sim, full, traceT, traceF, leftPct: (sim.e / cap) * 100, fullLeftPct: (full.e / cap) * 100,
+      sim, full, cold, traceT, traceF, leftPct: (sim.e / cap) * 100, fullLeftPct: (full.e / cap) * 100,
       forecastUsed: !!(forecast && forecast.length) || !!(HD.solar && HD.solar.hour(w.end) != null),
     };
   }
 
-  HD.battery = { load, plan };
+  // "−2° on Friday against 6° over the last week: about 9 kWh more for the heat pump", or '' when
+  // it makes less than 1 kWh of difference
+  function coldText(p) {
+    const c = p && p.cold; if (!c || Math.abs(c.kwh) < 1) return '';
+    const deg = (v) => `${Math.round(v) < 0 ? '−' : ''}${Math.abs(Math.round(v))}°`;
+    return `${deg(c.temp)} on ${HD.u.fmt(p.window.end, { weekday: 'long' })} against ${deg(c.week)} over the last week: about ${HD.u.kwh(Math.abs(c.kwh), 0)} ${c.kwh > 0 ? 'more' : 'less'} for the heat pump`;
+  }
+
+  // Worked out once a minute, or when what it's from has changed: Home asks on every update
+  let said = { at: 0, of: [], list: [] };
+  function alerts() {
+    const min = C().energy.shortAlert ?? 1; if (min === false) return [];
+    const now = nowTs();
+    const of = [hist, forecast, HD.tracker && HD.tracker.weather];
+    if (said.at && Math.abs(now - said.at) < 60e3 && of.every((x, i) => x === said.of[i])) return said.list;
+    const p = plan(); if (!p) return [];
+    said = { at: now, of, list: [] };
+    const near = now >= p.window.start - 9 * H && now < p.window.end;
+    if (near && p.full.runOut && p.full.impCost >= min) {
+      const day = HD.u.fmt(p.window.end, { weekday: 'long' }); const cold = p.cold && p.cold.kwh >= 1 ? ` ${coldText(p)}.` : '';
+      said.list.push(['bolt', `Even full, the battery is likely to run out about ${HD.u.fmt(p.full.runOut, { hour: '2-digit', minute: '2-digit' })} on ${day}: roughly ${HD.u.kwh(p.full.imp, 0)} at the day rate (${HD.u.gbp(p.full.impCost)}).${cold}`, 'info']);
+    }
+    return said.list;
+  }
+
+  HD.battery = { load, plan, coldText, alerts };
 })();
