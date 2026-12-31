@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.173
+- Reconnects by itself after a Home Assistant restart; opens faster (page drawn before the Supervisor answers, scripts cached until an update); COP stays while the tracker recalculates; unused settings removed
+
 ## 0.3.172
 - Home car card: keep showing the last known charge when the car is asleep or away
 
