@@ -152,6 +152,7 @@ window.HD = window.HD || {};
     if (HD.week) HD.week.extraIds().forEach((id) => ids.add(id));
     if (HD.appliances) HD.appliances.extraIds().forEach((id) => ids.add(id));
     if (HD.health) HD.health.extraIds().forEach((id) => ids.add(id));
+    if (HD.data && HD.data.inverterId && HD.data.inverterId()) ids.add(HD.data.inverterId());
     // Heat pump extras for Home's heat pump and COP cards (shown only if Home Assistant has them)
     if (HD.config.heatPump) {
       ids.add(HD.config.heatPump.flowRate || 'sensor.heat_pump_flow_rate');

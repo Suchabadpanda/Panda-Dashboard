@@ -27,6 +27,27 @@ window.HD = window.HD || {};
     ids.forEach((id) => { const v = HD.store.num(id); if (v != null) sum = (sum || 0) + v; });
     return sum != null ? sum : HD.store.num(e.pvPower);
   };
+
+  // What the battery is supplying after the inverter, in kW (null unless it's discharging).
+  // batteryPower is measured at the battery, before the inverter's own use and losses (0.1–0.25 kW),
+  // so it reads higher than the house it's feeding. The Sigen app's figures match, so show the
+  // inverter's output; with solar about, that's shared out by what each puts in. Anything about
+  // stored energy (time to empty, costs) must keep using batteryPower.
+  data.inverterId = function () {
+    const e = C().energy || {};
+    if (e.inverterPower) return e.inverterPower;
+    return /_battery_power$/.test(e.batteryPower || '') ? e.batteryPower.replace(/_battery_power$/, '_active_power') : null;
+  };
+  data.batteryOut = function () {
+    const e = C().energy || {};
+    const bat = HD.store.num(e.batteryPower);
+    if (bat == null || bat >= -0.05) return null;
+    const id = data.inverterId();
+    const ac = id ? HD.store.num(id) : null;
+    if (ac == null || ac <= 0) return -bat;
+    const pv = Math.max(0, data.pvNow() || 0);
+    return pv > 0.05 ? ac * (-bat / (pv - bat)) : ac;
+  };
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
 
   const startOfDay = () => { const d = new Date(HD.u.now()); d.setHours(0, 0, 0, 0); return d.getTime(); };

@@ -101,6 +101,14 @@ Pictures stay in `/media/doorbell` (Media → My media) until you delete them; e
 On the card, the × in a picture's corner deletes it from that folder (asks first; people who
 can control the dashboard only).
 
+## Battery power
+
+While the battery is discharging, Home and Energy show what reaches the house: the inverter's
+output (`energy.inverterPower`; without it, found from `energy.batteryPower`'s name,
+`…_battery_power` → `…_active_power`), shared with the solar when there is any. The battery
+itself gives up 0.1–0.25 kW more, which the inverter uses. "Empty in about" and the Power today
+chart use the battery's own figure (`energy.batteryPower`).
+
 ## Battery plan and grid carbon
 
 On Energy, **Battery plan** works out how far the battery needs charging in the next cheap window

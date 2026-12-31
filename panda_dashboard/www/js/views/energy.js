@@ -163,7 +163,7 @@ HD.views = HD.views || {};
     const sun = fc && fc.left > 0.05 ? ` · about ${kwh(fc.total)} by tonight` : next != null ? ` · about ${kwh(next)} tomorrow` : '';
     return k('k-solar', 'Solar today', kwh(n(e.pvToday)), (pv > 0.05 ? `${kw(pv)} now` : 'No sun now') + sun)
       + k('k-load', 'House used', kwh(n(e.loadToday)), load != null ? `Using ${kw(load)} now` : '')
-      + k('k-battery', 'Battery', pct(soc), bat > 0.05 ? `Charging ${kw(bat)}` : bat < -0.05 ? `Supplying ${kw(bat)}` : soc != null ? `Idle · ${(soc / 100 * cap).toFixed(1)} kWh stored` : '')
+      + k('k-battery', 'Battery', pct(soc), bat > 0.05 ? `Charging ${kw(bat)}` : bat < -0.05 ? `Supplying ${kw(HD.data.batteryOut() ?? bat)}` : soc != null ? `Idle · ${(soc / 100 * cap).toFixed(1)} kWh stored` : '')
       + k(grid > 0.05 ? 'k-import' : 'k-export', 'Grid now', Math.abs(grid) > 0.05 ? kw(grid) : 'Balanced',
         grid < -0.05 ? 'Selling to the grid' : `${grid > 0.05 ? 'Buying at' : 'Rate now'} ${pence(HD.tariff.importRate(ts))}${HD.tariff.isOffPeak(ts) ? ' (cheap)' : ''}`)
       + k(net == null || net >= 0 ? 'k-good' : 'k-cost', income != null ? 'Net income today' : 'Net cost today',

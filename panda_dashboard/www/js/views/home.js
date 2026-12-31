@@ -697,7 +697,7 @@ HD.views = HD.views || {};
         <h2>${openHead('Battery', 'energy', 'chart-soc')}</h2>
         <p class="big">${pct(soc)}<small>${bat > 0.05 ? ' charging' : bat < -0.05 ? ' discharging' : ''}</small></p>
         <dl class="bat-facts">
-          <div><dt>${bat > 0.05 ? 'Charging at' : bat < -0.05 ? 'Discharging at' : 'Power'}</dt><dd>${Math.abs(bat) >= 0.05 ? kw(Math.abs(bat)) : 'Idle'}</dd></div>
+          <div><dt>${bat > 0.05 ? 'Charging at' : bat < -0.05 ? 'Discharging at' : 'Power'}</dt><dd>${Math.abs(bat) >= 0.05 ? kw(HD.data.batteryOut() ?? Math.abs(bat)) : 'Idle'}</dd></div>
           <div><dt>Stored</dt><dd>${soc != null ? `${(soc / 100 * cap).toFixed(1)}<small> of ${cap.toFixed(1)} kWh</small>` : '–'}</dd></div>
         </dl>
         <p>${batNote}</p>

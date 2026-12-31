@@ -83,6 +83,7 @@ window.HD = window.HD || {};
     ['sensor.sigen_inverter_pv2_accumulated_energy', '0.55678', 'MWh', 'PV2 Accumulated energy', 'energy'],
     ['sensor.sigen_plant_total_load_power', '0.578', 'kW', 'Consumed Power', 'power'],
     ['sensor.sigen_inverter_battery_power', '-4.526', 'kW', 'Battery Power', 'power'],
+    ['sensor.sigen_inverter_active_power', '4.271', 'kW', 'Active Power', 'power'],
     ['sensor.sigen_plant_grid_active_power', '-3.693', 'kW', 'Grid Active Power', 'power'],
     ['sensor.sigen_plant_battery_state_of_charge', '8.4', '%', 'Battery State of Charge', 'battery'],
     ['sensor.sigen_plant_battery_state_of_health', '100.0', '%', 'Battery State of Health', 'battery'],

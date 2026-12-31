@@ -125,6 +125,7 @@ HD.config = {
     pv2Kwp: 1.62,                                          // 3 × 540 W
     loadPower: 'sensor.sigen_plant_total_load_power',   // recorded twin of plant_consumed_power
     batteryPower: 'sensor.sigen_inverter_battery_power',   // recorded twin of plant_battery_power; + charging
+    // inverterPower: 'sensor.sigen_inverter_active_power',   // inverter output, for "Discharging at"; found from batteryPower's name
     gridPower: 'sensor.sigen_plant_grid_active_power',
     soc: 'sensor.sigen_plant_battery_state_of_charge',
     soh: 'sensor.sigen_plant_battery_state_of_health',
