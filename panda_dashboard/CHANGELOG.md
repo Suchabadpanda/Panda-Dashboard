@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.174
+- Rates come from the Energy Tracker; solar forecast; what each plug and appliance uses and costs, with history; Home Assistant and NAS health; hot water changeovers no longer count as short cycles
+
 ## 0.3.173
 - Reconnects by itself after a Home Assistant restart; opens faster (page drawn before the Supervisor answers, scripts cached until an update); COP stays while the tracker recalculates; unused settings removed
 
