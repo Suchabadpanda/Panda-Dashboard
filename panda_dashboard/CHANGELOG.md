@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.180
+- Home: the small battery card and its power line also show what reaches the house after the inverter
+
 ## 0.3.179
 - Home and Energy: battery discharge shows what reaches the house after the inverter, like the Sigen app; time to empty still uses the battery's own power
 
