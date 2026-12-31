@@ -1846,32 +1846,62 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .kpi b { font-size: 22px; }
 }
 
-/* ── Home on one PC screen (1920 × 1080): the cards in two columns beside the house, and the house
-   stretched to the height that's left, so nothing needs scrolling. Only the smallest height is
-   set, so if there's ever more than fits, the page scrolls rather than cutting it off. ── */
+/* ── Home on one screen, on a computer: nothing needs scrolling. Two arrangements, by the window's shape:
+     wide (a 1920 × 1080 screen): the cards in two columns beside the house;
+     tall (the window on half of a 4K screen): the house across the top, the cards in a row under it.
+   The house stretches to the height that's left. Only smallest heights are set, so if there's ever
+   more than fits, the page scrolls rather than cutting it off. Any other window: as before. ── */
 .now-col { display: contents; }
-@media (min-width: 1500px) and (min-height: 760px) {
+@media (min-width: 1500px) and (min-height: 760px) and (min-aspect-ratio: 5/4), (min-width: 1200px) and (min-height: 1200px) and (max-aspect-ratio: 5/4) {
   body:has(.home-grid) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
   body:has(.home-grid) .topbar { padding: 12px 24px 6px; }
   .view:has(.home-grid) { flex: 1; display: flex; flex-direction: column; padding-bottom: 14px; }
   .view:has(.home-grid) .greeting { display: flex; align-items: baseline; gap: 4px 28px; flex-wrap: wrap; padding-bottom: 12px; }
   .view:has(.home-grid) .greeting h1 { font-size: 24px; margin: 0; }
   .view:has(.home-grid) .greeting .summary { min-height: 0; }
-  .home-grid { flex: 1; grid-template-columns: minmax(0, 1fr) clamp(560px, 34vw, 660px); align-items: stretch; }
+  .home-grid { flex: 1; align-items: stretch; }
   .home-main, .house-wrap, #house { display: grid; }
-  .now { flex-direction: row; align-items: flex-start; }
-  .now-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .now-block { padding: 12px 16px; }
-  .alerts ul { gap: 6px; max-height: max(118px, calc(100dvh - 644px)); overflow-y: auto; }
-
+  .alerts ul { gap: 6px; overflow-y: auto; }
   .section-drawing { grid-template-columns: 172px minmax(0, 1fr) 172px; }
   .side { gap: 12px; padding-bottom: 0; }
   .flow span { font-size: 11px; }
-  .house { --roof: clamp(150px, 19vh, 206px); }
   .roof .panels { top: calc(var(--deep) + 30px); }
   .walls { flex: 1; display: grid; }
   .floors { align-content: stretch; }
   .room { min-height: 0; padding: 10px 14px; }
   .room-chips { grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr)); gap: 4px; padding-top: 4px; }
   .room .chip.status { min-height: 28px; padding: 3px 8px; }
+}
+@media (min-width: 1500px) and (min-height: 760px) and (min-aspect-ratio: 5/4) {
+  .home-grid { grid-template-columns: minmax(0, 1fr) clamp(560px, 34vw, 660px); }
+  .house { --roof: clamp(150px, 19vh, 206px); }
+  .now { flex-direction: row; align-items: flex-start; }
+  .now-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .alerts ul { max-height: max(118px, calc(100dvh - 644px)); }
+}
+@media (min-width: 1200px) and (min-height: 1200px) and (max-aspect-ratio: 5/4) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; max-height: calc(62vw + 440px); }
+  .house { --roof: clamp(150px, 14vh, 230px); }
+  .now { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
+  .now .alerts { grid-area: 1 / 1; }
+  .now .battery { grid-area: 2 / 1; }
+  .now .slots { grid-area: 1 / 2 / span 2; }
+  .now .today { grid-area: 1 / 3 / span 2; }
+  .now .cop { grid-area: 1 / 4 / span 2; }
+  .alerts ul { max-height: clamp(118px, calc(100dvh - 1150px), 240px); }
+}
+/* Half of a 4K screen at 150% (about 1280 × 1300): a little tighter */
+@media (min-width: 1200px) and (min-height: 1200px) and (max-height: 1400px) and (max-aspect-ratio: 5/4) {
+  .view:has(.home-grid) { padding-bottom: 8px; }
+  .view:has(.home-grid) .greeting { padding-bottom: 8px; }
+  .home-grid { gap: 12px; }
+  .house { --roof: 150px; }
+  .roof .panels { top: calc(var(--deep) + 21px); } .roof .panels i { height: 14px; }
+  .side { gap: 8px; }
+  .node { padding: 9px 12px; }
+  .node.door .door-thumb { height: 62px; aspect-ratio: auto; }
+  .room { padding: 8px 14px; }
+  .temp-legend { margin-top: 7px; }
+  .alerts ul { max-height: 118px; }
 }
