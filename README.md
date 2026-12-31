@@ -40,29 +40,7 @@ own sidebar entry, sits behind your HA login, and updates from GitHub.
 (or **Add-on Store → ⋮ → Check for updates**) and installs it if Auto update is on. Put
 `[release]` in a commit message to skip the bump.
 
-### Option 1b — copy into /config/www
-
-`deploy/deploy.ps1` (Samba) or `deploy/deploy.sh` (SSH) copies the app into `/config/www/panda-dashboard`;
-open `http://homeassistant.local:8123/local/panda-dashboard/index.html`. No sidebar entry or
-auto-update; useful for testing a change before pushing.
-
-### Option 2 — on the NAS with Docker
-
-```bash
-cd deploy && docker compose up -d     # http://your-nas.local:8090
-```
-
-This is cross-origin, so open **Settings** (the status pill, top right) and enter the HA
-address and a long-lived access token (HA → your profile → Security). The token stays in that
-browser's local storage. Also allow the origin in `configuration.yaml`:
-
-```yaml
-http:
-  cors_allowed_origins:
-    - http://your-nas.local:8090
-```
-
-### Option 3 — demo
+### Option 2 — demo
 
 Open `panda_dashboard/www/index.html?demo`, or run `python3 tools/build_preview.py` for a single-file
 `dist/preview.html`. Demo mode uses a snapshot of the real house taken on 18 Oct 2026
@@ -78,12 +56,9 @@ browsers). On an iPad, *Add to Home Screen* gives a full-screen app.
 
 The repo ships an **example** config, [`panda_dashboard/www/js/config.js`](panda_dashboard/www/js/config.js),
 that matches the demo snapshot. Your own settings — rooms per floor, entity IDs, names, tariffs —
-go in a separate `config.js` that never enters git:
-
-| Running as | Put your `config.js` in |
-|---|---|
-| Add-on | `\\homeassistant.local\app_configs\<id>_panda_dashboard\` (Samba share add-on 12.10+; older versions call it `addon_configs`) |
-| `/config/www` copy | `data\config.js` in your local clone (the deploy scripts copy it) |
+go in a separate `config.js` that never enters git, in the add-on's config folder:
+`\\homeassistant.local\app_configs\<id>_panda_dashboard\` (Samba share add-on 12.10+; older versions call
+it `addon_configs`).
 
 Start from a copy of the example file and edit it. It loads after the example and replaces it,
 so add-on updates never touch your settings. Reload the dashboard after changing it.
@@ -135,8 +110,6 @@ panda_dashboard/www/       the dashboard itself
   vendor/                 Barlow fonts and hls.js (doorbell fallback), so nothing loads from a CDN
 .github/workflows/        bumps the add-on version on each change
 tools/                monthly CSV exporter, preview bundler
-deploy/               HA (bash/PowerShell) and NAS (Docker) deployment
-data/                 your config.js for the /config/www copy (ignored by git)
 tray/                 Panda Tray, the Windows tray app
 ```
 
