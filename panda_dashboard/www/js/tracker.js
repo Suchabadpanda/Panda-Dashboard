@@ -237,25 +237,38 @@ window.HD = window.HD || {};
   }
 
   // ── The list of plugs and appliances ──
-  // The tracker (0.66.0 on) has the full table of what each used. Its list comes from here, so
-  // it's kept in one place, config.js: sent when the tracker has none yet, or has an older copy
-  // of this one. Once it's changed in the tracker it's the tracker's own, and left alone.
-  let plugsAt = 0;
+  // The tracker (0.66.1 on) has the full table of what each used. The devices here are offered
+  // to it when they differ from what it was last offered: it adds the ones it lacks, and keeps
+  // whatever was changed or removed there.
+  // When a device was first used can be entered in either place: config.js wins, else the tracker's
+  // is used here too. Kept in this browser, so the page opens with it.
+  let plugsAt = 0; const SINCE = 'hd.plugs.since'; let firstUsed = {};
+  try { firstUsed = JSON.parse(localStorage.getItem(SINCE)) || {}; } catch (e) { /* storage blocked */ }
+  function noteFirstUsed(list) {
+    const found = Object.fromEntries(list.filter((d) => d.since).map((d) => [d.entity, d.since]));
+    if (JSON.stringify(found) === JSON.stringify(firstUsed)) return;
+    firstUsed = found; try { localStorage.setItem(SINCE, JSON.stringify(found)); } catch (e) { /* not kept */ }
+    HD.store.emit(null);
+  }
   async function sharePlugs() {
     if (HD.config.tracker === false || S().mode !== 'live' || !HD.access.canControl() || !HD.appliances) return;
-    if (plugsAt && Date.now() - plugsAt < 3600e3) return;
+    if (Date.now() - plugsAt < 3600e3) return;
     plugsAt = Date.now();
+    const again = () => { plugsAt = Date.now() - 55 * 60e3; };   // in five minutes rather than an hour
     const devices = HD.appliances.list().filter((p) => p.id && /^sensor\.[a-z0-9_]+$/.test(p.id))
-      .map((p) => ({ name: String(p.name).slice(0, 40), entity: p.id, lifetime: p.life || '', since: p.since || '', max_kw: p.maxKw || 3.5 }))
+      .map((p) => ({ name: String(p.name).slice(0, 40), entity: p.id, lifetime: p.life || '', since: p.ownSince || '', max_kw: p.maxKw || 3.5 }))
       .filter((d, i, all) => all.findIndex((x) => x.entity === d.entity) === i);
-    if (!devices.length || !(await findTracker())) { plugsAt = 0; return; }
+    if (!devices.length) return;
     try {
-      const has = await getJson('/api/plugs');
-      const same = JSON.stringify(has.settings.devices.map((d) => [d.name, d.entity, d.lifetime, d.since, d.max_kw])) === JSON.stringify(devices.map((d) => [d.name, d.entity, d.lifetime, d.since, d.max_kw]));
-      if (has.configured && (has.settings.source !== 'panda' || same)) return;
-      const r = await fetch(`${base}/api/plugs/settings`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'panda', devices }) });
+      if (!(await findTracker())) { again(); return; }
+      const { offered, devices: there } = (await getJson('/api/plugs')).settings;
+      noteFirstUsed(there || []);
+      if (!offered) { again(); return; }   // an older tracker, perhaps about to be updated
+      const key = (list) => JSON.stringify(list.map((d) => [d.name, d.entity, d.lifetime, d.since, d.max_kw]));
+      if (key(offered) === key(devices)) return;
+      const r = await fetch(`${base}/api/plugs/offer`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ devices }) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    } catch (e) { console.warn('Plug list not shared with the Energy Tracker', e); }   // an older tracker has no such page
+    } catch (e) { again(); console.warn('Plugs not shared with the Energy Tracker', e); }
   }
 
   const EVERY = 5 * 60e3;
@@ -281,7 +294,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, sharePlugs, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
+  HD.tracker = { init, load, sharePlugs, firstUsed: (id) => firstUsed[id] || null, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

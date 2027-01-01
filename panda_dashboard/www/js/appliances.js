@@ -10,7 +10,7 @@
  *   total, month, today,
  *   lifetime,      // counter that never goes back to zero (default: total, else energy; false: none)
  *   since,         // 'YYYY-MM' or 'YYYY-MM-DD', when it was first used: prices the use from before
- *                  // it was recorded here (an estimate)
+ *                  // it was recorded here (an estimate). Without it, the Energy Tracker's is used
  *   maxKw }        // most it can draw (default 3.5): an hour above it is a counter glitch, left out
  *
  * Use comes from Home Assistant's long-term statistics, by the hour, so it goes back as far
@@ -42,7 +42,8 @@ window.HD = window.HD || {};
 
   const list = () => {
     const d = HD.config.devices || {};
-    return [...(d.plugs || []), ...(d.appliances || [])].map((p, i) => ({ ...p, key: `a${i}`, id: p.energy || p.total || p.month || p.today || null, sw: p.switch || p.switchSelect || null,
+    return [...(d.plugs || []), ...(d.appliances || [])].map((p) => ({ ...p, id: p.energy || p.total || p.month || p.today || null })).map((p, i) => ({ ...p, key: `a${i}`,
+      ownSince: p.since, since: p.since || (HD.tracker && HD.tracker.firstUsed(p.id)) || undefined, sw: p.switch || p.switchSelect || null,
       life: p.lifetime === false ? null : p.lifetime || p.total || (p.energy && ![p.month, p.today].includes(p.energy) ? p.energy : null) }));
   };
   const extraIds = () => [...new Set(list().flatMap((p) => [p.id, p.life]).filter(Boolean))];

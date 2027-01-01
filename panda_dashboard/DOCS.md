@@ -209,7 +209,8 @@ devices: {
 - **Lifetime** is the device's own running total (`lifetime`, else `total`, else `energy`), so it
   includes use from before Home Assistant knew it. That part has no dates, so it isn't priced, and
   the cost says since when. Without such a counter, lifetime is everything recorded here.
-- `since: '2018-10'` on a device (`'YYYY-MM'` or `'YYYY-MM-DD'`, when it was first used) prices that
+- **First used**, entered in the Energy Tracker, or `since: '2018-10'` on a device here (`'YYYY-MM'` or
+  `'YYYY-MM-DD'`), prices that
   earlier use as an estimate, shown with ≈. The kWh are spread evenly from then until recording
   began, all bought from the grid at the day rate, as with no battery or solar. Days before the
   tariff rows begin use the UK average for the year (DESNZ Quarterly Energy Prices, table 2.2.4:
@@ -220,10 +221,9 @@ devices: {
   `import`, `discharge`): the grid at that hour's rate, the battery at the cheap rate, solar free.
   Standing charge isn't included.
 - Switching asks first; `confirm: false` on a plug skips that.
-- The full table, with every period side by side and month by month, is in the Energy Tracker (0.66.0
-  or later), on its Devices page. It uses this list: opening Devices here as an administrator sends
-  it across, and again when it changes. Once the list is changed in the tracker, it's left alone.
-- Older days are kept in the browser, so the first opening on a new screen takes a few seconds longer.
+- The full table, with every period side by side and month by month, is in the Energy Tracker (0.66.1
+  or later), on its Devices page. Opening Devices here as an administrator adds these devices to it,
+  and later changes follow. What's changed or removed in the tracker stays that way there.
 
 ## The other cards on Devices
 
