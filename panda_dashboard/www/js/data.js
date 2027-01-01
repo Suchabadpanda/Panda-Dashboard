@@ -48,6 +48,38 @@ window.HD = window.HD || {};
     const pv = Math.max(0, data.pvNow() || 0);
     return pv > 0.05 ? ac * (-bat / (pv - bat)) : ac;
   };
+
+  // What the battery can still give, in kWh measured at the battery (as batteryPower is):
+  //   kWh    left now, `belowZeroKwh` included
+  //   full   the same at 100%
+  //   floor  true once the charge reads 0.1% or less
+  // The Sigen's charge stops falling at about 0.1% while the battery goes on supplying the house
+  // (0.62 kWh more on 3 Dec 2026), so from there on what's been used is taken off belowZeroKwh.
+  // Null without a charge reading. The defaults are the rated size and nothing below zero.
+  const FLOOR = 0.15;
+  data.batteryLeft = function () {
+    const e = C().energy || {}; const soc = HD.store.num(e.soc);
+    if (soc == null) return null;
+    const usable = e.usableKwh || HD.store.num(e.capacity) || e.batteryKwh || 27.12;
+    const below = e.belowZeroKwh || 0; const full = usable + below;
+    if (soc > FLOOR) return { kWh: below + (soc / 100) * usable, full, usable, below, floor: false };
+    const going = (HD.store.num(e.batteryPower) || 0) < -0.05;   // stopped down here, it's empty
+    return { kWh: going ? Math.max(0, below - usedAtFloor(e)) : 0, full, usable, below, floor: true };
+  };
+  // kWh supplied since the charge reached the floor: 5-minute averages while it's been there, then
+  // the power now for the minutes since
+  function usedAtFloor(e) {
+    const now = HD.u.now(); const c = (data.today && data.today.curves) || {};
+    const levels = c[e.soc] || []; const power = new Map((c[e.batteryPower] || []).map((r) => [r.start, r.mean]));
+    const lc = HD.store.states[e.soc] && Date.parse(HD.store.states[e.soc].last_changed);
+    let used = 0; let from = null;
+    for (let i = levels.length - 1; i >= 0 && levels[i].mean != null && levels[i].mean <= FLOOR; i--) {
+      if (from == null) from = levels[i].start + 300e3;
+      used += Math.max(0, -(power.get(levels[i].start) || 0)) / 12;
+    }
+    if (from == null) from = lc || now;
+    return used + Math.max(0, -(HD.store.num(e.batteryPower) || 0)) * Math.max(0, now - from) / 3600e3;
+  }
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
 
   const startOfDay = () => { const d = new Date(HD.u.now()); d.setHours(0, 0, 0, 0); return d.getTime(); };

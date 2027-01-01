@@ -206,7 +206,7 @@ HD.views = HD.views || {};
     const evState = S().state(HD.config.ev.status);
     const tank = S().num(HD.config.heatPump.tankTemp);
     const outside = S().num(HD.config.heatPump.outdoorTemp || 'sensor.heat_pump_outdoor_temperature');
-    const cap = S().num(e.capacity) || 27.12;
+    const store = HD.data.batteryLeft();
     const gridIs = HD.u.gridLabel(S().state(e.gridStatus)) || '';   // shown only when it isn't the usual
 
     // Landings and hallways (slim rooms) sit in the middle column, like the stairwell they
@@ -228,7 +228,7 @@ HD.views = HD.views || {};
       <div class="side left">
         ${HD.garage ? HD.garage.html() : ''}
         <div class="link">
-        <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc', soc != null ? `${(soc / 100 * cap).toFixed(1)} of ${cap.toFixed(1)} kWh stored` : '')}>
+        <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc', store ? `${store.kWh.toFixed(1)} of ${store.full.toFixed(1)} kWh stored` : '')}>
           <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct(soc)}</span></div>
           <h4>Battery</h4>
           ${Math.abs(bat) > 0.05 ? nodeVal(bat > 0 ? 'Charging' : 'Supplying', batKw, bat > 0 ? 'left' : 'right') : nodeVal('', 'Idle')}
@@ -670,24 +670,31 @@ HD.views = HD.views || {};
   // While it supplies the house the bar's solid part is what will be left at the next cheap
   // spell, at the power used now, and the moving part what goes before then; all amber when it
   // won't last. The full sentences are in the tooltip, which covers the card.
+  // The kWh can be above nothing at 0%: see HD.data.batteryLeft.
   function batteryHtml(now, e) {
     const soc = S().num(e.soc); const bat = S().num(e.batteryPower) || 0; const cap = S().num(e.capacity) || 27.12;
     const emsRaw = e.emsMode ? S().state(e.emsMode) : null;
     const mode = emsRaw && !['unavailable', 'unknown'].includes(emsRaw) ? HD.u.emsLabel(emsRaw) : '';
     const out = bat < -0.05; const into = bat > 0.05; const full = soc != null && soc >= 99.5;
     const rate = out ? HD.data.batteryOut() ?? -bat : bat;
-    const kWh = soc == null ? null : (soc / 100) * cap;
+    const store = HD.data.batteryLeft(); const kWh = store ? store.kWh : null;
     const at = (hours) => HD.u.time(now + hours * 3600e3);
     // say: only what needs saying. Lasting to off-peak, full and idle go without: the bar and figures show them
     let cls = ''; let ic = 'clock'; let say = ''; let side = ''; let keep = soc ?? 0; let left = null; const tip = [];
     if (soc == null) say = 'No reading';
-    else if (out && soc <= 0) { cls = 'short'; ic = 'alert'; say = 'Empty'; } else if (out) {
+    else if (out && kWh < 0.02) {
+      // It has given more than it usually does, and is still going: when it stops is anyone's guess
+      cls = HD.tariff.isOffPeak(now) ? '' : 'short'; ic = 'alert'; say = cls ? 'Nearly empty' : '';
+      tip.push('It can stop at any moment');
+    } else if (out) {
       const hours = kWh / -bat; const cheap = HD.tariff.nextOffPeak(now);
       const until = cheap == null ? null : (cheap - now) / 3600e3;
       tip.push(`Empty in about ${dur(hours * 60)} at this rate`);
       if (until != null && hours >= until) {
-        keep = soc * (1 - until / hours); left = Math.round(keep); cls = 'ok';
-        tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${left}% left`);
+        const then = kWh + bat * until;   // kWh left by then, and as a charge reading
+        keep = Math.max(0, Math.min(soc, ((then - store.below) / store.usable) * 100)); cls = 'ok';
+        if (soc >= 1) left = Math.round(keep);
+        tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${then.toFixed(1)} kWh left`);
       } else {
         keep = 0; say = hours < 24 && !HD.tariff.isOffPeak(now) ? `Empty at ${at(hours)}` : '';
         if (until != null) { cls = 'short'; ic = 'alert'; side = `Off-peak ${HD.u.time(cheap)}`; tip.push(`That's before off-peak at ${HD.u.time(cheap)}`); }
@@ -697,7 +704,7 @@ HD.views = HD.views || {};
       cls = 'ok'; ic = 'bolt'; say = hours < 24 ? `Full at ${at(hours)}` : 'Over a day to full';
       tip.push(`Full in about ${dur(hours * 60)} at this rate`);
     }
-    if (kWh != null) tip.unshift(`${kWh.toFixed(1)} of ${cap.toFixed(1)} kWh stored${out ? `, discharging at ${kw(rate)}` : into ? `, charging at ${kw(rate)}` : ''}`);
+    if (kWh != null) tip.unshift(`${kWh.toFixed(1)} of ${store.full.toFixed(1)} kWh left${out ? `, discharging at ${kw(rate)}` : into ? `, charging at ${kw(rate)}` : ''}`);
     if (mode) tip.push(`Mode: ${mode}`);
     return `<section class="now-block battery ${out ? 'out' : into ? 'in' : ''} ${cls}">
         <h2>${openHead('Battery', 'energy', 'chart-soc', tip.join('\n'))}${mode ? `<small class="bat-mode">${esc(mode)}</small>` : ''}</h2>

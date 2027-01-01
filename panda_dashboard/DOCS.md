@@ -132,6 +132,14 @@ Home's **Battery** card only adds a line when there's something to say:
 No line while discharging means it lasts to off-peak, or it's off-peak now. On the bar, the solid part and the
 % on it are what will be left by then, and the moving part goes before it.
 
+The Sigen's charge stops falling at about 0.1%, while the battery goes on supplying the house for a
+while. Two figures in `energy` make up for that and for the battery giving a little less than its
+rated size: `usableKwh`, what it gives from 100% down to 0%, and `belowZeroKwh`, what it still gives
+after that (only with a discharge cut-off of 0%). With them the card can say 0% with 0.4 kWh left.
+Once more than that has been used and it's still going, the card says **Nearly empty** instead of a
+time. To measure them, compare the battery's power with its charge over a few evenings when it runs
+right down. They're used on Home and Energy; **Battery plan** keeps to the rated size and its reserve.
+
 Extra cheap slots from the schedule sensor count as off-peak. It goes by the power being used right
 now, so it moves as things are switched on and off; **Battery plan** on Energy uses the house's usual
 pattern instead. Hover over the card for the figures in full.
