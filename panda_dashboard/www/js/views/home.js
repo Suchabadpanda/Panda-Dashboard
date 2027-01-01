@@ -132,6 +132,9 @@ HD.views = HD.views || {};
     if (!r.washer) return '';
     const st = S().state(r.washer);
     if (!S().available(r.washer)) return `<span class="chip status" title="Washing machine is offline in Home Assistant">${icon('drop')}Washer · offline</span>`;
+    // Still "running" long after it was due to finish: the link to the machine has dropped
+    const due = HD.washer && r.washerDone ? HD.washer.overdue(r.washer, r.washerDone) : null;
+    if (due) return `<span class="chip status" title="Was due to finish at ${HD.u.time(due)}. Nothing heard from the machine since">${icon('washer')}Washer · ${HD.u.now() - due < 20 * 3600e3 ? `done ${HD.u.time(due)}` : 'off'}</span>`;
     const running = !['stop', 'off', 'idle', 'none'].includes(String(st).toLowerCase());
     const done = r.washerDone && S().available(r.washerDone) ? HD.u.time(S().state(r.washerDone)) : '';
     return `<span class="chip status ${running ? 'on' : ''}">${icon('drop')}Washer · ${esc(HD.u.cap(String(st).replace(/_/g, ' ')))}${running && done ? ` until ${done}` : ''}</span>`;

@@ -71,7 +71,14 @@ window.HD = window.HD || {};
   const spinName = (v) => (v === 'rinse_hold' ? 'Rinse hold' : v === 'no_spin' ? 'No spin' : /^\d+$/.test(v) ? `${v}` : HD.u.cap(String(v).replace(/_/g, ' ')));
 
   const avail = (id) => !!id && S().available(id);
-  const online = () => avail(cfg().state);
+  // The link to the machine can drop mid-wash without Home Assistant noticing, and the state then
+  // stays at running for good (LocalThings, 1 Jan 2027: last word at 04:48, finish due 06:03, still
+  // "active" twelve hours on). A machine that's really running keeps moving its finish time, so one
+  // that's well past means the wash is over. A paused one can wait, so that's left alone.
+  const OVERDUE = 20 * 60e3;
+  const overdue = (state, finish) => { const t = Date.parse(S().state(finish)); return avail(state) && RUN_STATES.has(String(S().state(state)).toLowerCase()) && nowTs() - t > OVERDUE ? t : null; };
+  const lost = () => overdue(cfg().state, cfg().finish);
+  const online = () => avail(cfg().state) && lost() == null;
   const st = () => String(S().state(cfg().state) || '').toLowerCase();
   const running = () => online() && RUN_STATES.has(st());
   const paused = () => online() && st() === 'pause';
@@ -101,7 +108,7 @@ window.HD = window.HD || {};
         if (on && start == null) start = r.t;
         else if (!on && start != null) { found = { start, end: r.t }; start = null; }
       });
-      if (start != null) found = { start, end: null };   // still going
+      if (start != null) found = { start, end: lost() };   // still going, or gone quiet: then when it was due
       last = found;
     } catch (e) { console.warn('Washing machine history unavailable', e); } finally { loading = false; HD.store.emit(null); }
   }
@@ -129,6 +136,7 @@ window.HD = window.HD || {};
   };
 
   function summary() {
+    if (lost()) return `Was due to finish at ${HD.u.time(lost())}. Nothing heard from the machine since`;
     if (!online()) return justFinished() ? `Finished at ${HD.u.time(last.end)}` : 'Switched off';
     if (running()) return `${phase() || 'Washing'}${finishText() ? ` · until ${finishText()}` : ''}`;
     if (paused()) return `Paused${phase() ? ` · ${phase().toLowerCase()}` : ''}`;
@@ -186,7 +194,8 @@ window.HD = window.HD || {};
     const pct = S().num(c.progress);
     const canAct = online() && remoteOn();
     const canSet = canAct && !busy();
-    const why = !online() ? 'It’s switched off. Turn it on and press Smart Control on the machine to use it from here.'
+    const why = lost() ? 'Home Assistant has lost touch with it. Reload its integration if it doesn’t come back with the next wash.'
+      : !online() ? 'It’s switched off. Turn it on and press Smart Control on the machine to use it from here.'
       : !remoteOn() ? 'Press Smart Control on the washing machine to control it from here.'
       : !busy() ? 'Start runs the programme set on the dial.' : '';
     const head = !online() ? 'Off' : running() ? 'Running' : paused() ? 'Paused' : job() === 'finish' ? 'Finished' : 'On';
@@ -262,5 +271,5 @@ window.HD = window.HD || {};
     return Promise.resolve();
   }
 
-  HD.washer = { enabled, chip, cardHtml, alerts, extraIds, maybeLoad, isBusy: busy };
+  HD.washer = { enabled, chip, cardHtml, alerts, extraIds, maybeLoad, isBusy: busy, overdue };
 })();
