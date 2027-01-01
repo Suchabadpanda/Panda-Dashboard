@@ -129,8 +129,8 @@ Home's **Battery** card only adds a line when there's something to say:
 - **Empty at 21:37** (amber): it runs out before the next off-peak period.
 - **Full at 04:22**: while it charges.
 
-No line while discharging means it lasts to off-peak, or it's off-peak now. On the bar, the solid part is what will be
-left by then and the moving part goes before it; hover over the card for the figures.
+No line while discharging means it lasts to off-peak, or it's off-peak now. On the bar, the solid part and the
+% on it are what will be left by then, and the moving part goes before it.
 
 Extra cheap slots from the schedule sensor count as off-peak. It goes by the power being used right
 now, so it moves as things are switched on and off; **Battery plan** on Energy uses the house's usual

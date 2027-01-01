@@ -679,15 +679,15 @@ HD.views = HD.views || {};
     const kWh = soc == null ? null : (soc / 100) * cap;
     const at = (hours) => HD.u.time(now + hours * 3600e3);
     // say: only what needs saying. Lasting to off-peak, full and idle go without: the bar and figures show them
-    let cls = ''; let ic = 'clock'; let say = ''; let side = ''; let keep = soc ?? 0; const tip = [];
+    let cls = ''; let ic = 'clock'; let say = ''; let side = ''; let keep = soc ?? 0; let left = null; const tip = [];
     if (soc == null) say = 'No reading';
     else if (out && soc <= 0) { cls = 'short'; ic = 'alert'; say = 'Empty'; } else if (out) {
       const hours = kWh / -bat; const cheap = HD.tariff.nextOffPeak(now);
       const until = cheap == null ? null : (cheap - now) / 3600e3;
       tip.push(`Empty in about ${dur(hours * 60)} at this rate`);
       if (until != null && hours >= until) {
-        keep = soc * (1 - until / hours); cls = 'ok';
-        tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${Math.round(keep)}% left`);
+        keep = soc * (1 - until / hours); left = Math.round(keep); cls = 'ok';
+        tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${left}% left`);
       } else {
         keep = 0; say = hours < 24 && !HD.tariff.isOffPeak(now) ? `Empty at ${at(hours)}` : '';
         if (until != null) { cls = 'short'; ic = 'alert'; side = `Off-peak ${HD.u.time(cheap)}`; tip.push(`That's before off-peak at ${HD.u.time(cheap)}`); }
@@ -706,7 +706,7 @@ HD.views = HD.views || {};
           <p class="bat-rate" aria-label="${out ? 'Discharging at' : into ? 'Charging at' : 'Idle'}${out || into ? ` ${kw(rate)}` : ''}">${out || into ? `${icon('chevron-right')}${kw(rate)}` : ''}</p>
           <p class="bat-kwh">${kWh == null ? '' : `${kWh.toFixed(1)} kWh`}</p>
         </div>
-        <div class="bat-bar" role="meter" aria-label="Battery charge" aria-valuenow="${Math.round(soc ?? 0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(soc ?? 0).toFixed(1)}%"></i><b style="width:${Math.min(keep, soc ?? 0).toFixed(1)}%"></b></div>
+        <div class="bat-bar" role="meter" aria-label="Battery charge" aria-valuenow="${Math.round(soc ?? 0)}" aria-valuemin="0" aria-valuemax="100"${left == null ? '' : ` aria-valuetext="${Math.round(soc)}%, about ${left}% left at off-peak"`}><i style="width:${(soc ?? 0).toFixed(1)}%"></i><b style="width:${Math.min(keep, soc ?? 0).toFixed(1)}%"></b>${left == null ? '' : `<em class="${left < 15 ? 'after' : ''}" style="left:${keep.toFixed(1)}%">${left}%</em>`}</div>
         ${say ? `<p class="bat-say">${icon(ic)}<strong>${say}</strong><span>${side}</span></p>` : ''}
       </section>`;
   }

@@ -1567,11 +1567,14 @@ body { font-variant-numeric: tabular-nums; }
 .bat-rate .ic { width: 20px; height: 20px; stroke-width: 2.6; color: var(--tone); transform: rotate(90deg); }
 .in .bat-rate .ic { transform: rotate(-90deg); }
 .now-block .bat-kwh { margin-left: auto; font: 500 15px/1 var(--font-num); }
-.bat-bar { position: relative; height: 14px; margin: 12px 0; border-radius: 7px; background: var(--room); overflow: hidden; }
+.bat-bar { position: relative; height: 22px; margin: 12px 0; border-radius: 7px; background: var(--room); overflow: hidden; }
 .bat-bar i, .bat-bar b { position: absolute; inset: 0 auto 0 0; transition: width .6s; }
 .bat-bar i { overflow: hidden; background: color-mix(in oklab, var(--tone) 42%, var(--room)); }
 .bat-bar b { background: var(--tone); }
 .out.ok .bat-bar b { box-shadow: 2px 0 0 var(--panel); }
+/* What's left at off-peak: at the end of the solid part, or just past it when that's too short */
+.bat-bar em { position: absolute; z-index: 1; top: 0; padding: 0 7px; transform: translateX(-100%); color: #03160d; font: 700 14px/22px var(--font-num); transition: left .6s; }
+.bat-bar em.after { transform: none; color: var(--ink); }
 /* Light runs the way the energy goes: out to the left, in to the right */
 :is(.out, .in) .bat-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--tone) 75%, #fff) 50%, transparent); opacity: .7; animation: bat-run 2.4s linear infinite; }
 .out .bat-bar i::after { animation-direction: reverse; }
