@@ -18,8 +18,7 @@ HD.views = HD.views || {};
   const C = () => HD.config.week || {};
   const KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const TOP = 6; const BOTTOM = 22; const PX = 56;          // hours shown, pixels per hour
-  const MIN_H = 26;                                          // smallest block drawn, px
+  const TOP = 6; const BOTTOM = 22;                          // hours shown; the height of a day is set in app.css
   const RELOAD = 5 * 60e3;
 
   const ls = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -41,7 +40,8 @@ HD.views = HD.views || {};
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const y = (h) => (Math.min(Math.max(h, TOP), BOTTOM) - TOP) * PX;
+  // Places in a day's column are a share of its height (%), so it can be as tall as the screen allows
+  const y = (h) => +(((Math.min(Math.max(h, TOP), BOTTOM) - TOP) / (BOTTOM - TOP)) * 100).toFixed(3);
 
   // ── View state: which week is shown (offset from this week) ──
   let offset = 0;
@@ -213,20 +213,17 @@ HD.views = HD.views || {};
 
   // ── HTML ──
   function block(b, extra = '') {
-    const h = Math.max((Math.min(b.e, BOTTOM) - Math.max(b.s, TOP)) * PX, MIN_H);
     const tip = [b.title, b.note, b.cal, b.clash ? 'overlaps work' : '', b.done ? 'done' : ''].filter(Boolean).join(' · ');
-    const cls = `wk-blk wk-${b.type}${b.clash ? ' clash' : ''}${b.done ? ' done' : ''}${h < 52 ? ' short' : ''}`;
+    const cls = `wk-blk wk-${b.type}${b.clash ? ' clash' : ''}${b.done ? ' done' : ''}`;
     const lane = b.lanes > 1 ? `left:calc(4px + (100% - 8px) * ${b.lane / b.lanes});width:calc((100% - 8px) / ${b.lanes} - 2px);right:auto;` : '';
-    const t = `${b.done ? '✓ ' : ''}${esc(b.title)}`;
-    return h < 52
-      ? `<div class="${cls}" title="${esc(tip)}" style="top:${y(b.s)}px;height:${h}px;${lane}${extra}"><div class="one"><span class="t">${t}</span>${b.note ? `<span class="m"> · ${esc(b.note)}</span>` : ''}</div></div>`
-      : `<div class="${cls}" title="${esc(tip)}" style="top:${y(b.s)}px;height:${h}px;${lane}${extra}"><div class="t">${t}</div>${b.note ? `<div class="m">${esc(b.note)}</div>` : ''}</div>`;
+    // On one line when it's drawn too low for two (a container query in app.css)
+    return `<div class="${cls}" title="${esc(tip)}" style="top:${y(b.s)}%;height:${+(y(b.e) - y(b.s)).toFixed(3)}%;${lane}${extra}"><div class="in"><div class="t">${b.done ? '✓ ' : ''}${esc(b.title)}</div>${b.note ? `<div class="m">${esc(b.note)}</div>` : ''}</div></div>`;
   }
   const dayLine = (d) => (d.ws != null ? `${hm(d.ws)} – ${hm(d.we)} · ${hrs(d.hours)}` : d.onLeave ? 'Annual leave' : d.i >= 5 ? 'Weekend' : 'Day off');
   const dateLabel = (d) => HD.u.fmt(d, { day: 'numeric', month: 'short' });
 
   function gridHtml(days) {
-    const H = (BOTTOM - TOP) * PX; const w = work();
+    const w = work();
     const marks = (C().markers || []).map((m) => ({ h: toH(m.at), label: m.label || '' })).filter((m) => m.h != null);
     const now = new Date(); const nowH = hourOf(now);
     let html = '<div class="wk-head wk-corner"></div>';
@@ -236,19 +233,19 @@ HD.views = HD.views || {};
     });
     html += '<div class="wk-allday wk-corner"></div>';
     days.forEach((d) => { html += `<div class="wk-allday">${d.chips.map((c) => `<div class="wk-chip wk-${c.type}" title="${esc([c.title, c.cal].filter(Boolean).join(' · '))}">${esc(c.title)}</div>`).join('')}</div>`; });
-    html += `<div class="wk-gutter" style="height:${H}px">${Array.from({ length: BOTTOM - TOP - 1 }, (_, k) => `<div style="top:${y(TOP + k + 1)}px">${hm(TOP + k + 1)}</div>`).join('')}</div>`;
+    html += `<div class="wk-gutter">${Array.from({ length: BOTTOM - TOP - 1 }, (_, k) => `<div style="top:${y(TOP + k + 1)}%">${hm(TOP + k + 1)}</div>`).join('')}</div>`;
     days.forEach((d) => {
       let c = '';
-      for (let h = TOP + 1; h < BOTTOM; h++) c += `<div class="wk-hr" style="top:${y(h)}px"></div>`;
+      for (let h = TOP + 1; h < BOTTOM; h++) c += `<div class="wk-hr" style="top:${y(h)}%"></div>`;
       if (d.ws != null) {
-        c += `<div class="wk-window" style="top:${y(w.from)}px;height:${y(w.to) - y(w.from)}px"></div>`;
+        c += `<div class="wk-window" style="top:${y(w.from)}%;height:${+(y(w.to) - y(w.from)).toFixed(3)}%"></div>`;
         c += block({ s: d.ws, e: d.we, title: 'Work', note: `${hm(d.ws)} – ${hm(d.we)}`, type: 'work' });
       }
       d.blocks.forEach((b) => { c += block(b); });
       d.events.forEach((b) => { c += block(b); });
-      marks.forEach((m) => { c += `<div class="wk-mark" style="top:${y(m.h)}px"><span>${esc(m.label)}</span></div>`; });
-      if (d.today && nowH >= TOP && nowH <= BOTTOM) c += `<div class="wk-now" style="top:${y(nowH)}px" title="Now ${hm(nowH)}"></div>`;
-      html += `<div class="wk-col${d.i >= 5 ? ' weekend' : ''}${d.today ? ' today' : ''}" style="height:${H}px">${c}</div>`;
+      marks.forEach((m) => { c += `<div class="wk-mark" style="top:${y(m.h)}%"><span>${esc(m.label)}</span></div>`; });
+      if (d.today && nowH >= TOP && nowH <= BOTTOM) c += `<div class="wk-now" style="top:${y(nowH)}%" title="Now ${hm(nowH)}"></div>`;
+      html += `<div class="wk-col${d.i >= 5 ? ' weekend' : ''}${d.today ? ' today' : ''}">${c}</div>`;
     });
     return `<div class="wk-scroll"><div class="wk-grid">${html}</div></div>`;
   }

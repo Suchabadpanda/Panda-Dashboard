@@ -205,6 +205,11 @@ devices: {
 - **Lifetime** is the device's own running total (`lifetime`, else `total`, else `energy`), so it
   includes use from before Home Assistant knew it. That part has no dates, so it isn't priced, and
   the cost says since when. Without such a counter, lifetime is everything recorded here.
+- `since: '2018-10'` on a device (`'YYYY-MM'` or `'YYYY-MM-DD'`, when it was first used) prices that
+  earlier use as an estimate, shown with ≈. The kWh are spread evenly from then until recording
+  began, all bought from the grid at the day rate, as with no battery or solar. Days before the
+  tariff rows begin use the UK average for the year (DESNZ Quarterly Energy Prices, table 2.2.4:
+  all suppliers and tariffs, Direct Debit, with VAT and without the standing charge).
   `lifetime: false` always uses that.
 - An hour above `maxKw` (default 3.5) is taken as a counter glitch and left out.
 - Cost follows where the house's power came from in each hour, using `energy.totals` (`load`,
@@ -391,7 +396,8 @@ max: 5
 
 ## Car: efficiency
 
-The Car page's **Efficiency** panel shows miles per kWh by week, and by how cold the day was. The energy
+The Car page's **Efficiency** panel shows miles per kWh, Wh per mile or pence per mile (a switch, kept on
+each screen), by week and by how cold the day was. The energy
 is what left the car's battery: the fall in its charge level plus what went in, so preconditioning,
 sentry and standing are included.
 
@@ -399,6 +405,10 @@ sentry and standing are included.
   when those do. `ev.batteryKwh` has to be right, as every figure is scaled by it.
 - What went in is the Wall Connector's kWh less `ev.chargeLoss` (0.1), without guests' cars. A rise in
   the charge level while it gave nothing is counted as charging away from home.
+- Pence per mile follows what was paid through the battery, like fuel in a tank: each charge is blended
+  with what's already in there, charging loss included. Each hour costs what it does in Charging totals
+  (grid at its rate, house battery at the cheap rate, solar free). Charging away from home costs
+  `ev.awayPence` (p/kWh); without that its price isn't known, so it takes the battery's own.
 - Temperatures come from the Energy Tracker, else from `heatPump.outdoorTemp`.
 - A week needs 20 miles, and a temperature band 60, to be shown.
 

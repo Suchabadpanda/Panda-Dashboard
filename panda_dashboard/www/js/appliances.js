@@ -9,6 +9,8 @@
  *   energy,        // kWh counter to follow; default: total, else month, else today
  *   total, month, today,
  *   lifetime,      // counter that never goes back to zero (default: total, else energy; false: none)
+ *   since,         // 'YYYY-MM' or 'YYYY-MM-DD', when it was first used: prices the use from before
+ *                  // it was recorded here (an estimate)
  *   maxKw }        // most it can draw (default 3.5): an hour above it is a counter glitch, left out
  *
  * Use comes from Home Assistant's long-term statistics, by the hour, so it goes back as far
@@ -21,7 +23,10 @@
  *
  * Lifetime is the device's own counter where it has one that has seen more than Home Assistant
  * has, such as a washing machine used for years before it was added. That earlier use has no
- * dates, so it isn't priced: the cost says since when. Otherwise it's all that's recorded.
+ * dates, so it isn't priced, and the cost says since when, unless config says when the device
+ * was first used (`since`). Then it's estimated: spread evenly over the days from there, all of
+ * it bought from the grid at the day rate, as with no battery or solar (estimate()). Otherwise
+ * lifetime is all that's recorded.
  *
  * Days more than RECENT days ago are worked out once and kept in this browser.
  */
@@ -60,6 +65,20 @@ window.HD = window.HD || {};
     const grid = Math.min(1 - battery, Math.max(0, imp) / load);
     return grid * rate + battery * cheap;
   }
+
+  // What a kWh cost the average UK home, in pence with VAT, standing charge left out: the average
+  // over all suppliers and tariffs, fixed deals included, paid by Direct Debit. DESNZ Quarterly
+  // Energy Prices, table 2.2.4 (Dec 2026). For years the tariff rows don't cover.
+  const AVERAGE = { 2018: 15.36, 2019: 16.70, 2020: 16.86, 2021: 18.62, 2022: 28.15, 2023: 30.28, 2024: 25.84, 2025: 25.51, 2026: 25.04 };
+  const averageRate = (ts) => AVERAGE[Math.min(2026, Math.max(2018, new Date(ts).getFullYear()))] / 100;
+  // £ for kWh used evenly from one day to another with no battery or solar: at the day rate in
+  // the tariff rows, and the UK average before they begin
+  function estimate(kwh, from, to) {
+    let sum = 0; let n = 0;
+    for (let d = midnight(from); d < to; d = addDays(d, 1)) { sum += HD.tariff.dayRate(d) ?? averageRate(d); n += 1; }
+    return n ? (kwh * sum) / n : 0;
+  }
+  const sinceOf = (p) => { const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(p.since || ''); return m ? new Date(+m[1], m[2] - 1, +(m[3] || 1)).getTime() : null; };
 
   // ── Working it out ──
   // days: id → { 'YYYY-MM-DD': [kWh, £] } · hours: id → { hour start: [kWh, £] } for today
@@ -165,22 +184,27 @@ window.HD = window.HD || {};
     return any ? o : null;
   }
 
-  // Lifetime: { v: [kWh, £], since: when the £ starts, if the kWh go back further }
-  function lifetime(p) {
-    const got = p.id ? sum(p.id, 0) : null; const own = p.life ? HD.u.stateKwh(p.life) : null;
-    if (own == null || (got && own - got[0] < Math.max(0.5, got[0] * 0.02))) return got && { v: got, since: null };
-    return { v: [own, got ? got[1] : 0], since: got ? first[p.id] : null, before: own - (got ? got[0] : 0) };
+  // Lifetime: { v: [kWh, £], since: when recording began, if the kWh go back further, before: the
+  // kWh from before then, est: the £ of it estimated for those, or null when they aren't priced }
+  function lifetime(p, { got = p.id ? sum(p.id, 0) : null, first: began = first[p.id] } = {}) {
+    const own = p.life ? HD.u.stateKwh(p.life) : null;
+    if (own == null || (got && own - got[0] < Math.max(0.5, got[0] * 0.02))) return got && { v: got, since: null, est: null };
+    const before = own - (got ? got[0] : 0); const from = sinceOf(p);
+    const est = got && from != null && from < began ? estimate(before, from, began) : null;
+    return { v: [own, (got ? got[1] : 0) + (est || 0)], since: got ? began : null, before, est };
   }
 
   // ── The panel ──
   const num = (v) => (v >= 1000 ? Math.round(v).toLocaleString('en-GB') : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
   const figure = (v, wait) => (v ? `<b>${num(v[0])}<small> kWh</small></b><span>${gbp(v[1])}</span>` : `<b class="none">${wait ? '…' : '–'}</b><span></span>`);
   const since1 = (t) => HD.u.fmt(t, { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date(HD.u.now()).getFullYear() ? {} : { year: 'numeric' }) });
+  const monthYear = (t) => HD.u.fmt(t, { month: 'long', year: 'numeric' });
   function lifeCell(p) {
     const l = full && lifetime(p);
     if (!l) return `<div role="cell" class="ap-life"><i>Lifetime</i>${p.id ? figure(null, !full) : '<b class="none">–</b><span></span>'}</div>`;
-    const tip = l.since ? `${num(l.before)} kWh was used before Home Assistant began recording on ${since1(l.since)}, so it isn't in the cost` : first[p.id] ? `Recorded since ${since1(first[p.id])}` : '';
-    return `<div role="cell" class="ap-life" title="${esc(tip)}"><i>Lifetime</i><b>${num(l.v[0])}<small> kWh</small></b><span>${l.since ? `${gbp(l.v[1])} since ${since1(l.since)}` : gbp(l.v[1])}</span></div>`;
+    const tip = l.est != null ? `About ${gbp(l.est)} for the ${num(l.before)} kWh used from ${monthYear(sinceOf(p))} until recording began on ${since1(l.since)}: spread evenly, all from the grid at your day rate (the UK average before your tariffs begin), with no battery or solar. Then ${gbp(l.v[1] - l.est)} as recorded.`
+      : l.since ? `${num(l.before)} kWh was used before Home Assistant began recording on ${since1(l.since)}, so it isn't in the cost` : first[p.id] ? `Recorded since ${since1(first[p.id])}` : '';
+    return `<div role="cell" class="ap-life" title="${esc(tip)}"><i>Lifetime</i><b>${num(l.v[0])}<small> kWh</small></b><span>${l.est != null ? `≈ ${gbp(l.v[1])}` : l.since ? `${gbp(l.v[1])} since ${since1(l.since)}` : gbp(l.v[1])}</span></div>`;
   }
   function rowHtml(p) {
     const st = starts(HD.u.now());
@@ -200,10 +224,10 @@ window.HD = window.HD || {};
     </li>`;
   }
   function lifeTotal(all) {
-    const ls = full ? all.map(lifetime).filter(Boolean) : [];
+    const ls = full ? all.map((p) => lifetime(p)).filter(Boolean) : [];
     if (!ls.length) return `<div role="cell" class="ap-life"><i>Lifetime</i>${figure(null, !full)}</div>`;
     const v = ls.reduce((a, l) => [a[0] + l.v[0], a[1] + l.v[1]], [0, 0]);
-    return `<div role="cell" class="ap-life"><i>Lifetime</i><b>${num(v[0])}<small> kWh</small></b><span>${gbp(v[1])}${ls.some((l) => l.since) ? ' recorded' : ''}</span></div>`;
+    return `<div role="cell" class="ap-life"><i>Lifetime</i><b>${num(v[0])}<small> kWh</small></b><span>${ls.some((l) => l.est != null) ? '≈ ' : ''}${gbp(v[1])}${ls.some((l) => l.since && l.est == null) ? ' recorded' : ''}</span></div>`;
   }
   function html() {
     const all = list(); if (!all.length) return '';
@@ -217,7 +241,7 @@ window.HD = window.HD || {};
         ${ids.length > 1 ? `<li class="ap-row ap-total" role="row"><span class="ap-name"><span><strong>All of these</strong></span></span>
           ${[['Today', st.today], ['Week', st.week], ['Month', st.month], ['Year', st.year]].map(([l, f]) => `<div role="cell"><i>${l}</i>${figure(tot(f), l === 'Year' ? !full : !loadedAt)}</div>`).join('')}${lifeTotal(all)}<span class="ap-switch none"></span></li>` : ''}
       </ul>
-      <p class="note">Tap a name for its history. Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.${full && all.some((p) => (lifetime(p) || {}).since) ? ' Lifetime is the device’s own counter; use from before it was recorded here has no cost.' : ''}</p>
+      <p class="note">Tap a name for its history. Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.${full && all.some((p) => { const l = lifetime(p); return l && l.since && l.est == null; }) ? ' Lifetime is the device’s own counter; use from before it was recorded here has no cost.' : ''}</p>
     </section>`;
   }
 
@@ -250,7 +274,7 @@ window.HD = window.HD || {};
     const f = chosen.length === 1 ? first[chosen[0].id] : null;
     const missing = span === 'months' && !full ? 'Still working out the older months…' : f != null && span !== 'today' && f > (span === 'days' ? addDays(midnight(HD.u.now()), -30) : monthStart(HD.u.now(), 11)) + DAY ? `Recorded since ${HD.u.fmt(f, { day: 'numeric', month: 'long', year: 'numeric' })}.` : '';
     const life = chosen.length === 1 && full ? lifetime(chosen[0]) : null;
-    const lifeNote = life ? `Lifetime: ${num(life.v[0])} kWh${life.since ? `, of which ${num(life.before)} before recording began` : ''}.` : '';
+    const lifeNote = life ? `Lifetime: ${num(life.v[0])} kWh${life.since ? `, of which ${num(life.before)} before recording began${life.est != null ? `, at an estimated ${gbp(life.est)}` : ''}` : ''}.` : '';
     HD.u.setHTML(dialog, `<header><h3>${icon('chart')}${esc(who === 'all' ? 'Plugs and appliances' : (chosen[0] || {}).name || '')}</h3><button class="btn ghost" data-ap-close>Close</button></header>
       <div class="ap-controls">${seg('span', SPANS, span)}${seg('unit', { kwh: 'kWh', cost: '£' }, unit)}</div>
       <p class="ap-sum"><b>${num(kwh)} kWh</b> <span>${gbp(cost)}</span><small>${{ today: 'today so far', days: 'last 30 days and today', months: 'last 12 months' }[span]}</small></p>
@@ -290,5 +314,5 @@ window.HD = window.HD || {};
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ap-history]'); if (b) open(b.dataset.apHistory); });
 
-  HD.appliances = { html, load, extraIds, housePrice, sum, lifetime, list };
+  HD.appliances = { html, load, extraIds, housePrice, sum, lifetime, estimate, list };
 })();

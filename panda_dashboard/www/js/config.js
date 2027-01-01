@@ -358,6 +358,7 @@ HD.config = {
       { name: 'Tumble dryer', switch: 'switch.tumble_dryer_plug', power: 'sensor.tumble_dryer_plug_power', today: 'sensor.tumble_dryer_plug_energy_day', month: 'sensor.tumble_dryer_plug_energy_month', guard: 'dryer' },
     ],
     // Things that report their own electricity but aren't on a plug: { name, icon, energy }
+    // since: 'YYYY-MM' (when it was first used) estimates the cost of use from before it was recorded
     appliances: [
       { name: 'Washing machine', icon: 'washer', energy: 'sensor.washing_machine_energy' },
     ],

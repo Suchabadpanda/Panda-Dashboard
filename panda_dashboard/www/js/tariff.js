@@ -59,6 +59,14 @@ window.HD = window.HD || {};
     return t.offPeakStart <= t.offPeakEnd ? h >= t.offPeakStart && h < t.offPeakEnd : h >= t.offPeakStart || h < t.offPeakEnd;
   }
 
+  // The dearest rate (£/kWh) in force that day, for pricing use as if it were all bought in the
+  // daytime; null before the rows begin. The tracker's first row is dated 2000 to stand for
+  // "before all the others", so it says nothing about what was paid then.
+  function dayRate(ts) {
+    const t = rowAt(ts);
+    return t && ts >= rowFrom(t) && t.from > '2001' ? (t.bands ? Math.max(...t.bands.map((b) => b.p)) : t.peak) : null;
+  }
+
   // ── Rates from the Energy Tracker ──
   // recorded: half hours in the past that weren't at the usual price (extra cheap slots),
   // by their start in ms → £/kWh
@@ -291,5 +299,5 @@ window.HD = window.HD || {};
     slotHist = out; loadedAt = Date.now(); hourRates.clear();
   }
 
-  HD.tariff = { rowAt, tariffAt, isOffPeak, importRate, hourRate, recordedRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate, trackerRows, setTracker };
+  HD.tariff = { rowAt, dayRate, tariffAt, isOffPeak, importRate, hourRate, recordedRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate, trackerRows, setTracker };
 })();

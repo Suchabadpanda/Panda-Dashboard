@@ -250,9 +250,10 @@ button { font: inherit; color: inherit; }
 }
 .roof .eaves { left: 0; top: var(--deep); width: 100%; height: var(--roof); overflow: visible; fill: none; stroke: color-mix(in oklab, var(--line) 80%, var(--ink)); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
 .roof .eaves path { vector-effect: non-scaling-stroke; }
-/* Solar panels, leaning back; a glint crosses them while they're making power */
+/* Solar panels, leaning back; a glint crosses them while they're making power. They stand on the
+   figures under them, so the two stay together whatever the roof's height. */
 .roof .panels {
-  position: absolute; left: 50%; top: calc(var(--deep) + 40px); margin-left: -69px; width: 138px; padding: 3px; border-radius: 3px;
+  width: min(138px, 17.5cqw); padding: 3px; border-radius: 3px; flex: none;
   display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; overflow: hidden;
   transform: perspective(260px) rotateX(34deg); background: color-mix(in oklab, var(--line) 70%, #000);
   box-shadow: 0 10px 12px -8px rgb(0 0 0 / .55);
@@ -288,7 +289,7 @@ button { font: inherit; color: inherit; }
   .chip.house-btn { width: 38px; padding: 0; } .house-btn span { display: none; }
   /* A steeper roof has less room near the top: taller, with fewer panels */
   .roof { --roof: 244px; }
-  .roof .panels { width: 96px; margin-left: -48px; top: calc(var(--deep) + 66px); grid-template-columns: repeat(4, 1fr); } .roof .panels i:nth-child(n+9) { display: none; }
+  .roof .panels { width: min(96px, 25cqw); grid-template-columns: repeat(4, 1fr); } .roof .panels i:nth-child(n+9) { display: none; }
   .house-btns.left { left: 13%; } .house-btns.right { right: 13%; }
   .roof-solar .est { display: block; } .roof-solar .est::before { content: none; }
 }
@@ -1606,7 +1607,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .wk-legend .sw.wk-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink) 30%, transparent) 0 2px, transparent 2px 5px); }
 
 .wk-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--room); }
-.wk-grid { display: grid; grid-template-columns: 52px repeat(7, minmax(118px, 1fr)); min-width: 900px; }
+.wk-grid { display: grid; grid-template-columns: 52px repeat(7, minmax(118px, 1fr)); grid-template-rows: auto auto 896px; min-width: 900px; }   /* 06:00 to 22:00, 56 px an hour */
 .wk-head { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 8px 8px 6px; font-size: 13px; }
 .wk-grid > .wk-head:nth-child(8), .wk-grid > .wk-allday:nth-child(16) { border-right: 0; }
 .wk-head .wk-d { font-weight: 600; font-size: 14px; }
@@ -1626,12 +1627,17 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .wk-col.today { background: color-mix(in oklab, #c6613f 6%, transparent); }
 .wk-hr { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in oklab, var(--line) 60%, transparent); }
 .wk-window { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink) 7%, transparent) 0 6px, transparent 6px 12px); }
-.wk-blk { position: absolute; left: 4px; right: 4px; border-radius: 7px; padding: 5px 7px; font-size: 12px; line-height: 1.3; overflow: hidden; }
+.wk-blk { position: absolute; left: 4px; right: 4px; border-radius: 7px; min-height: 26px; font-size: 12px; line-height: 1.3; overflow: hidden; container: wkb / size; }
+.wk-blk .in { padding: 5px 7px; }
 .wk-blk .t { font-weight: 600; }
 .wk-blk .m { opacity: .85; font-size: 11.5px; }
-.wk-blk.short { padding: 3px 7px; display: flex; align-items: center; }
-.wk-blk.short .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-.wk-blk.short .one .m { font-weight: 400; }
+@container wkb (max-height: 51.5px) {   /* too low for two lines: one, the title first */
+  .wk-blk .in { height: 100%; padding: 0 7px; display: flex; align-items: center; white-space: nowrap; }
+  .wk-blk .in > * { overflow: hidden; text-overflow: ellipsis; }
+  .wk-blk .in .t { flex: 0 1 auto; }
+  .wk-blk .in .m { flex: 1 1000 0; }
+  .wk-blk .in .m::before { content: ' · '; white-space: pre; }
+}
 .wk-blk.done { opacity: .5; }
 .wk-mark { position: absolute; left: 0; right: 0; border-top: 1.5px dotted var(--faint); z-index: 1; pointer-events: none; }
 .wk-mark span { position: absolute; right: 4px; top: -9px; font-size: 10.5px; color: var(--muted); background: var(--room); padding: 0 3px; border-radius: 3px; }
@@ -1868,7 +1874,8 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .section-drawing { grid-template-columns: 172px minmax(0, 1fr) 172px; }
   .side { gap: 12px; padding-bottom: 0; }
   .flow span { font-size: 11px; }
-  .roof .panels { top: calc(var(--deep) + 30px); }
+  /* A lower roof has smaller panels, to stay inside the gable */
+  .roof .panels i { height: clamp(11px, calc((var(--roof) - 168px) * .35 + 11px), 21px); }
   .walls { flex: 1; display: grid; }
   .floors { align-content: stretch; }
   .room { min-height: 0; padding: 10px 14px; }
@@ -1877,7 +1884,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 }
 @media (min-width: 1500px) and (min-height: 760px) and (min-aspect-ratio: 5/4) {
   .home-grid { grid-template-columns: minmax(0, 1fr) clamp(560px, 34vw, 660px); }
-  .house { --roof: clamp(150px, 19vh, 206px); }
+  .house { --roof: clamp(168px, 19.8vh, 206px); }
   .now { flex-direction: row; align-items: flex-start; }
   .now-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .now .now-block { order: 0; }
@@ -1887,7 +1894,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 }
 @media (min-width: 1200px) and (min-height: 1200px) and (max-aspect-ratio: 5/4) {
   .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; max-height: calc(62vw + 440px); }
-  .house { --roof: clamp(150px, 14vh, 230px); }
+  .house { --roof: clamp(180px, 14vh, 230px); }
   .now { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; }
   .now .alerts { grid-area: 1 / 1; }
   .now .battery { grid-area: 2 / 1; }
@@ -1901,8 +1908,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .view:has(.home-grid) { padding-bottom: 8px; }
   .view:has(.home-grid) .greeting { padding-bottom: 8px; }
   .home-grid { gap: 12px; }
-  .house { --roof: 150px; }
-  .roof .panels { top: calc(var(--deep) + 21px); } .roof .panels i { height: 14px; }
+  .house { --roof: 178px; }
   .side { gap: 8px; }
   .node { padding: 9px 12px; }
   .node.door .door-thumb { height: 62px; aspect-ratio: auto; }
@@ -1910,6 +1916,31 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
   .temp-legend { margin-top: 7px; }
   .alerts ul { max-height: 118px; }
 }
+
+/* ── Week on one screen, on a computer, like Home: the days share the height that's left, down to
+     28 px an hour, then the page scrolls. The legend goes under the days, beside the calendar note. ── */
+@media (min-width: 1200px) and (min-height: 800px) {
+  body:has(.panel-grid.week) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  body:has(.panel-grid.week) .topbar { padding: 12px 24px 6px; }
+  .view:has(.panel-grid.week) { flex: 1; display: flex; flex-direction: column; padding-bottom: 14px; }
+  .panel-grid.week { flex: 1; }
+  .wk-panel { padding: 12px 20px 10px; display: grid; grid-template: 'head head' auto 'ctl ctl' auto 'days days' 1fr 'legend source' auto / 1fr auto; column-gap: 24px; }
+  .wk-panel > header { grid-area: head; margin-bottom: 8px; }
+  .wk-controls { grid-area: ctl; padding: 6px 14px; margin-bottom: 8px; align-items: center; }
+  .wk-ctl { flex-direction: row; align-items: center; gap: 8px; }
+  .wk-ctl input[type=time] { min-height: 32px; padding: 3px 8px; }
+  #wk-grid { grid-area: days; display: grid; min-width: 0; }
+  #wk-legend { grid-area: legend; } .wk-legend { margin: 8px 0 0; }
+  #wk-source { grid-area: source; margin: 8px 0 0; }
+  .wk-scroll { display: grid; }
+  .wk-grid { grid-template-rows: auto auto minmax(448px, 1fr); }
+  .wk-head { padding: 6px 8px 5px; }
+  .wk-blk { min-height: 19px; }
+}
+
+/* Car → Efficiency: which units */
+.eff-unit { flex: none; margin-left: auto; }
+.eff-unit button { padding: 6px 14px; text-transform: none; white-space: nowrap; }
 
 /* Solar string check (Devices → Solar strings) */
 .pv-check { margin-top: 4px; }
