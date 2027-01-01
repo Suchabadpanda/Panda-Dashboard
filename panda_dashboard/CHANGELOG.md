@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.189
+- Rooms: names in full, even damp rows, a ninth chart colour; readable WC when lit
+
 ## 0.3.188
 - Plugs and appliances use the Energy Tracker's figures for finished days, so the two apps agree
 
