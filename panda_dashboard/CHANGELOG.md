@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.190
+- Home: every card to be read at a glance, with the words in tooltips
+
 ## 0.3.189
 - Rooms: names in full, even damp rows, a ninth chart colour; readable WC when lit
 
