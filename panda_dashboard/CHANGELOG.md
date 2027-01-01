@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.191
+- Washing machine: not running for ever when the link to it drops mid-wash
+
 ## 0.3.190
 - Home: every card to be read at a glance, with the words in tooltips
 
