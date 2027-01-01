@@ -260,7 +260,8 @@ HD.views = HD.views || {};
     const fp = C().floorplan;
     if (!fp || !fp.floors) return '<p class="empty">Add a floor plan in config.js to see it here.</p>';
     // Anything mode-specific goes under the floors, so switching mode never moves the plan itself
-    return `<div class="plan-floors">${fp.floors.map((f, i) => floorSvg(f, mode, `-${mode}-${i}`)).join('')}</div>${legend(mode)}${mode === 'temp' ? headline() : ''}`;
+    const below = C().doorbell && fp.floors.some((f) => { const v = f.viewBox.split(/\s+/).map(Number); return f.doorbell && f.doorbell.y + floorFs(v) * 2 > v[1] + v[3]; });
+    return `<div class="plan-floors${below ? ' cam-below' : ''}">${fp.floors.map((f, i) => floorSvg(f, mode, `-${mode}-${i}`)).join('')}</div>${legend(mode)}${mode === 'temp' ? headline() : ''}`;
   }
 
   // Tapping a room toggles its lights (all off if any is on, else all on)

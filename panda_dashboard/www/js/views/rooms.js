@@ -9,7 +9,7 @@ HD.views = HD.views || {};
 (function () {
   const { esc, temp, pct, icon } = HD.u;
   const S = () => HD.store;
-  const ROOM_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--s-grid)', '#3fb7c4', 'var(--s-solar)'];
+  const ROOM_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--s-grid)', '#3fb7c4', 'var(--muted)'];
 
   // Half-width of the comfort band on the 24 h chart (config.comfortBand, default 1 °C)
   const bandWidth = () => HD.config.comfortBand ?? 1;

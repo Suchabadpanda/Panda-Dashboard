@@ -116,9 +116,10 @@ window.HD = window.HD || {};
       });
       // x ticks
       const xt = o.xTicks || 5;
-      if (o.xHours) {   // on round hours, every xHours of them from midnight
+      if (o.xHours) {   // on round hours, every xHours of them from midnight (further apart past two days)
+        const every = o.xHours * Math.max(1, Math.ceil((x1 - x0) / (o.xHours * 12 * 3600e3)));
         const d = new Date(x0); d.setHours(0, 0, 0, 0);
-        for (; d.getTime() <= x1; d.setHours(d.getHours() + o.xHours)) {
+        for (; d.getTime() <= x1; d.setHours(d.getHours() + every)) {
           const v = d.getTime(); if (v < x0 || sx(v) > W - m.r - 16) continue;
           el('text', { x: sx(v), y: H - 6, class: 'tick', 'text-anchor': 'middle' }, svg).textContent = fmtX(v);
         }

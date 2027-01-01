@@ -593,8 +593,10 @@ thead th { color: var(--muted); font-weight: 500; }
 .balance-head .big { margin: 0; font-size: 48px; line-height: 1; }
 .balance-head .hl-pill { display: inline-block; }
 .balance-head div p { margin-top: 6px; color: var(--muted); font-size: 14px; text-wrap: balance; }
-.room-list { list-style: none; margin: 0; padding: 0; }
-.room-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(64px, 1.5fr) 48px 50px; gap: 10px; align-items: center; min-height: 40px; }
+/* The rows share their columns, so the names take the width of the longest and the bars the rest */
+#balance { container-type: inline-size; }
+.room-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 30px minmax(0, max-content) minmax(56px, 1fr) 48px 50px; column-gap: 10px; }
+.room-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 40px; }
 .room-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-list .axis { min-height: 18px; }
 .room-list .axis em { display: block; text-align: center; font: 600 12px/1 var(--font-num); color: var(--muted); }
@@ -606,7 +608,8 @@ thead th { color: var(--muted); font-weight: 500; }
 .off-target.cool i { right: calc(50% + 1px); border-radius: 6px 0 0 6px; background: linear-gradient(270deg, color-mix(in oklab, var(--cool) 35%, var(--panel)), var(--cool)); }
 .balance-avg { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 .balance-avg b { color: var(--ink); font: 600 16px/1 var(--font-num); }
-@media (max-width: 520px) { .room-list li { grid-template-columns: 28px minmax(0, 1.2fr) minmax(56px, 1fr) 44px 46px; gap: 8px; } }
+/* Short of room, the humidity goes: the damp card has it */
+@container (max-width: 350px) { .room-list { grid-template-columns: 28px minmax(0, max-content) minmax(56px, 1fr) 46px; column-gap: 8px; } .room-list li .h { display: none; } }
 .room-list .t { font: 600 20px/1 var(--font-num); text-align: right; }
 .room-list .t.cool { color: color-mix(in oklab, var(--cool) 60%, var(--ink)); }
 .room-list .t.warm { color: color-mix(in oklab, var(--warm) 60%, var(--ink)); }
@@ -1084,7 +1087,7 @@ thead th { color: var(--muted); font-weight: 500; }
 .pr.lit .rn, .pr.lit .rt { fill: #3a2300; }
 .pr .rt { fill: var(--ink); font-family: var(--font-num); font-weight: 600; }
 .pr .rh { fill: var(--muted); font-family: var(--font); }
-.pr.store .rn, .pr.wet .rn { fill: var(--faint); }
+.pr:is(.store, .wet):not(.lit) .rn { fill: var(--faint); }
 .pr[role="button"] { cursor: pointer; }
 .pr[role="button"]:hover .fillp { filter: brightness(1.12); }
 .pr[role="button"]:focus-visible .hl { stroke: var(--accent); }
@@ -1100,12 +1103,13 @@ thead th { color: var(--muted); font-weight: 500; }
 .doorcam .cone { fill: color-mix(in oklab, var(--accent) 22%, transparent); }
 .doorcam circle { fill: var(--accent); stroke: var(--bg); stroke-width: 3; }
 .doorcam.ringing circle { fill: var(--warning); animation: plan-pulse 1.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
-.plan-scale { margin-top: 40px; }
+.plan-scale { margin-top: 14px; }
+.plan-floors.cam-below { padding-bottom: 28px; }   /* the camera's view reaches below the drawing */
 .pr.tinted .rn, .pr.tinted .rh { fill: color-mix(in oklab, var(--ink) 78%, transparent); }
 #climate-plan > .headline { margin: 12px 0 0; }
 .plan-scale i { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, color-mix(in oklab, var(--cool) 80%, var(--room)), var(--room), color-mix(in oklab, var(--warm) 80%, var(--room))); }
 .plan-scale div { display: flex; justify-content: space-between; font: 600 12px var(--font-num); color: var(--faint); margin-top: 4px; }
-.plan-key { list-style: none; padding: 0; margin: 40px 0 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.plan-key { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
 .plan-key li { display: flex; align-items: center; gap: 8px; }
 .plan-key i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
 .plan-key .k-lit { background: linear-gradient(135deg, #ffd27a, #e79a3c); }
@@ -1876,13 +1880,16 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 /* Rooms: damp and condensation */
 .damp-air { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; padding: 10px 12px; border-radius: var(--r-sm); background: color-mix(in oklab, var(--accent) 10%, transparent); font-size: 14px; }
 .damp-air .ic { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
-.damp-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.damp-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(var(--one), minmax(0, 1fr)); }
+/* One row, or two or three even ones, so no tile is left on its own where that can be helped */
+#damp { container-type: inline-size; }
+@container (max-width: 1660px) { .damp-tile { padding: 14px 12px; } }
+@container (max-width: 1500px) { .damp-tiles { grid-template-columns: repeat(var(--two), minmax(0, 1fr)); } }
+@container (max-width: 860px) { .damp-tiles { grid-template-columns: repeat(var(--three), minmax(0, 1fr)); } }
 .damp-tile { --tone: var(--s-load); display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border-radius: 14px; border: 1px solid transparent; background: var(--room); font-variant-numeric: tabular-nums; }
 .damp-tile.watch { --tone: var(--warning); } .damp-tile.risk { --tone: var(--critical); } .damp-tile.dry { --tone: var(--faint); }
 .damp-tile:is(.watch, .risk) { border-color: color-mix(in oklab, var(--tone) 50%, transparent); }
-.damp-tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.damp-tile header b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.damp-tile .floor-chip { width: 28px; flex: none; }
+.damp-tile h3 { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .damp-now { display: flex; align-items: center; gap: 12px; }
 .damp-now p { display: grid; gap: 3px; }
 .damp-now strong { font: 600 30px/1 var(--font-num); }
@@ -1902,7 +1909,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .damp-tile dl div { display: flex; justify-content: space-between; gap: 8px; }
 .damp-tile dt { color: var(--muted); } .damp-tile dd { margin: 0; font-weight: 600; }
 .damp-foot { margin-top: 12px; color: var(--muted); font-size: 13px; }
-@media (max-width: 520px) { .damp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .damp-tile { padding: 12px; } .damp-drop { width: 32px; height: 38px; } .damp-tile dl div:first-child { display: none; } .damp-tile dl { font-size: 12px; } }
+@container (max-width: 480px) { .damp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .damp-tile { padding: 12px; } .damp-tile h3 { font-size: 15px; } .damp-drop { width: 32px; height: 38px; } .damp-tile dl div:first-child { display: none; } .damp-tile dl { font-size: 12px; } }
 .car-sched { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; }
 .car-sched .ic, .car-sched-warn .ic { width: 15px; height: 15px; flex: none; margin-top: 2px; }
 .car-sched-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; }

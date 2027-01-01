@@ -135,8 +135,8 @@ window.HD = window.HD || {};
     return `
       <p class="headline">${esc(headline)}</p>
       ${airing ? `<p class="damp-air">${icon('fan')}${esc(airing)}</p>` : ''}
-      <ul class="damp-tiles">${list.map((r) => `<li class="damp-tile ${r.level}">
-          <header><b>${esc(r.name)}</b><span class="floor-chip">${esc(r.floor || '')}</span></header>
+      <ul class="damp-tiles" style="--one:${list.length <= 9 ? list.length : Math.ceil(list.length / 2)};--two:${Math.ceil(list.length / 2)};--three:${Math.ceil(list.length / 3)}">${list.map((r) => `<li class="damp-tile ${r.level}">
+          <h3>${esc(r.name)}</h3>
           <div class="damp-now">${drop(r.rh)}<p><strong>${Math.round(r.rh)}%</strong><span>at ${temp(r.t)}</span></p></div>
           ${r.corner != null ? `<div class="damp-corner" title="${esc(tip)}">
             <p><span>Cold corners</span><em>${Math.round(r.corner)}%</em></p>
@@ -144,7 +144,7 @@ window.HD = window.HD || {};
           </div>` : ''}
           <p class="damp-level">${LEVEL[r.level]}</p>
           <dl><div><dt>Dew point</dt><dd>${temp(r.dew)}</dd></div>
-            <div title="Hours with the room at ${c.high}% or more, last 7 days"><dt>Over ${c.high}%</dt><dd>${r.hoursHigh == null ? '…' : r.hoursHigh ? `${r.hoursHigh} h this week` : 'Not this week'}</dd></div></dl>
+            <div title="Hours with the room at ${c.high}% or more, last 7 days"><dt>${c.high}%+ this week</dt><dd>${r.hoursHigh == null ? '…' : r.hoursHigh ? `${r.hoursHigh} h` : 'None'}</dd></div></dl>
         </li>`).join('')}</ul>
       <p class="damp-foot">${esc(outside)}</p>`;
   }
