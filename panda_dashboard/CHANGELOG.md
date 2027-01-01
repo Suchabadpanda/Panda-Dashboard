@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.186
+- Devices: appliance, battery, Home Assistant, NAS, sensor and solar cards as rings, gauges and tiles; the list of plugs goes to the Energy Tracker, which has the full table
+
 ## 0.3.185
 - Devices: plugs and appliances as tiles with live power, a period picker, each one's share and a small chart
 
