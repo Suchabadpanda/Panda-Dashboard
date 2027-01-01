@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.184
+- Week fits one screen; car efficiency in mi/kWh, Wh/mile or p/mile; estimated lifetime cost for appliances used before recording; solar panels sit on their figures on Home
+
 ## 0.3.183
 - Home on a wide screen: battery, today and charging slots beside the house; attention at the top right, above COP
 
