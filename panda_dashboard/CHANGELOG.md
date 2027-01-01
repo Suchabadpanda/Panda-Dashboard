@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.185
+- Devices: plugs and appliances as tiles with live power, a period picker, each one's share and a small chart
+
 ## 0.3.184
 - Week fits one screen; car efficiency in mi/kWh, Wh/mile or p/mile; estimated lifetime cost for appliances used before recording; solar panels sit on their figures on Home
 
