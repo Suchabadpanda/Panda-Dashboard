@@ -271,5 +271,5 @@ window.HD = window.HD || {};
     return Promise.resolve();
   }
 
-  HD.washer = { enabled, chip, cardHtml, alerts, extraIds, maybeLoad };
+  HD.washer = { enabled, chip, cardHtml, alerts, extraIds, maybeLoad, isBusy: busy };
 })();

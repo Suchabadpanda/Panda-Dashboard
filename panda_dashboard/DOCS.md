@@ -184,9 +184,11 @@ panel. Animations stop on devices set to reduce motion.
 
 ## Smart plugs and appliances
 
-The first panel on Devices lists each plug and appliance with what it used and cost today, this
-week (from Monday), this month, this year and in its lifetime, and its switch. **History**, or a tap on a name, opens
-charts by the hour, day or month in kWh or £.
+The first panel on Devices has a tile for each plug and appliance: its power now, its switch, and what
+it cost and used, with a small chart. Pick **Today, Week** (from Monday), **Month, Year** or **Lifetime**
+at the top; the choice is kept on that screen. Above the tiles are the total and a bar of each one's
+share of the electricity. A tile lights up while its device is drawing 5 W or more. **History**, or a tap
+on a tile, opens charts by the hour, day or month in kWh or £.
 
 ```js
 devices: {
@@ -199,6 +201,8 @@ devices: {
 }
 ```
 
+- `icon` is optional: without it, one is picked from the name (computer, TV, vacuum, dryer, washing
+  machine, dishwasher), or a plug.
 - The kWh come from one counter: `energy`, else `total`, `month` or `today`. It has to have
   long-term statistics in Home Assistant, and figures start when those do. Counters that go back to
   zero each day or month are fine. If one misbehaves, set `energy` to another.
