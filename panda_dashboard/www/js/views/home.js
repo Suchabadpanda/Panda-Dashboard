@@ -647,6 +647,17 @@ HD.views = HD.views || {};
     return `Net income today <strong class="net-tip" title="${esc(tip)}" tabindex="0">${gbp(net)}</strong>`;
   }
 
+  // While discharging: does the battery last until the next cheap spell at this rate, and if not,
+  // when does it run out? hours: how long it has left. The line is always there, empty when there's
+  // nothing to say (charging, empty, cheap now, flat rate), so the card keeps its height.
+  function lastsHtml(now, hours, soc) {
+    const cheap = !hours ? null : HD.tariff.nextOffPeak(now);
+    if (cheap == null) return '<p class="bat-lasts"></p>';
+    const end = now + hours * 3600e3; const at = HD.u.time(cheap);
+    if (end < cheap) return `<p class="bat-lasts short">Runs out about <strong>${HD.u.time(end)}</strong> · off-peak ${at}</p>`;
+    return `<p class="bat-lasts">Lasts until off-peak at ${at} · ${Math.round(soc * (1 - (cheap - now) / (end - now)))}% left</p>`;
+  }
+
   function nowHtml() {
     const e = HD.config.energy;
     const now = HD.u.now();
@@ -654,11 +665,13 @@ HD.views = HD.views || {};
 
     const soc = S().num(e.soc); const bat = S().num(e.batteryPower) || 0;
     const cap = S().num(e.capacity) || 27.12;
-    let batNote = '';
+    let batNote = ''; let batHours = null;
     const emsRaw = e.emsMode ? S().state(e.emsMode) : null;
     const emsMode = emsRaw && !['unavailable', 'unknown'].includes(emsRaw) ? HD.u.emsLabel(emsRaw) : '';
-    if (soc != null && bat < -0.05) batNote = `Empty in about ${dur(((soc / 100) * cap) / -bat * 60)} at this rate`;
-    else if (soc != null && bat > 0.05) batNote = `Full in about ${dur((((100 - soc) / 100) * cap) / bat * 60)}`;
+    if (soc != null && bat < -0.05) {
+      batHours = ((soc / 100) * cap) / -bat;
+      batNote = `Empty in about ${dur(batHours * 60)} at this rate`;
+    } else if (soc != null && bat > 0.05) batNote = `Full in about ${dur((((100 - soc) / 100) * cap) / bat * 60)}`;
 
     const pvT = S().num(e.pvToday); const loadT = S().num(e.loadToday);
     const imp = S().num(e.importToday); const exp = S().num(e.exportToday);
@@ -703,6 +716,7 @@ HD.views = HD.views || {};
           <div><dt>Stored</dt><dd>${soc != null ? `${(soc / 100 * cap).toFixed(1)}<small> of ${cap.toFixed(1)} kWh</small>` : '–'}</dd></div>
         </dl>
         <p>${batNote}</p>
+        ${lastsHtml(now, batHours, soc)}
         ${emsMode ? `<p class="bat-mode">Mode: <strong>${esc(emsMode)}</strong></p>` : ''}
         <div class="soc-bar" role="meter" aria-label="Battery charge" aria-valuenow="${soc ?? 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc ?? 0}%"></i></div>
       </section>

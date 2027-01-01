@@ -1480,6 +1480,8 @@ body { font-variant-numeric: tabular-nums; }
 .node.heatpump .hp-press { min-height: 1.45em; min-height: 1lh; }
 .greeting .summary { min-height: 1.6em; align-content: flex-start; }
 .now-block.battery > p:not(.big) { min-height: 1.5em; min-height: 1lh; }
+.now-block.battery > p.bat-lasts.short strong { color: var(--ink); font-weight: 600; }
+.now-block.battery > p.bat-lasts.short::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--warning); }
 .now-block.battery > p.bat-mode { min-height: 0; margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .now-block.battery > p.bat-mode strong { color: var(--ink); font-weight: 600; }
 /* A light coming on shouldn't jump: no pop when the button is redrawn */

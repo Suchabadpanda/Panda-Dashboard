@@ -109,6 +109,11 @@ output (`energy.inverterPower`; without it, found from `energy.batteryPower`'s n
 itself gives up 0.1–0.25 kW more, which the inverter uses. "Empty in about" and the Power today
 chart use the battery's own figure (`energy.batteryPower`).
 
+Under "Empty in about", Home says whether that lasts until the next off-peak period, and how much
+would be left, or the time the battery runs out if it doesn't. Extra cheap slots from the schedule
+sensor count as off-peak. It goes by the power being used right now, so it moves as things are
+switched on and off; **Battery plan** on Energy uses the house's usual pattern instead.
+
 ## Battery plan and grid carbon
 
 On Energy, **Battery plan** works out how far the battery needs charging in the next cheap window

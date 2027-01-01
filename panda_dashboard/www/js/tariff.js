@@ -221,6 +221,17 @@ window.HD = window.HD || {};
     return rowOffPeak(rowAt(ts), ts);
   }
 
+  // When the next cheap spell starts (ms), planned extra slots included; null when it's cheap now
+  // or nothing cheap is coming in the next two days (a flat rate). Rates change on the quarter
+  // hour, and each quarter is sampled at its middle, as in priceImport.
+  function nextOffPeak(ts) {
+    if (isOffPeak(ts)) return null;
+    const Q = 900e3;
+    let q = (Math.floor(ts / Q) + 1) * Q;
+    for (let i = 0; i < 192; i++, q += Q) if (isOffPeak(q + Q / 2)) return q;
+    return null;
+  }
+
   function importRate(ts) {
     const r = liveRate(ts);
     if (r != null) return r;
@@ -299,5 +310,5 @@ window.HD = window.HD || {};
     slotHist = out; loadedAt = Date.now(); hourRates.clear();
   }
 
-  HD.tariff = { rowAt, dayRate, tariffAt, isOffPeak, importRate, hourRate, recordedRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate, trackerRows, setTracker };
+  HD.tariff = { rowAt, dayRate, tariffAt, isOffPeak, nextOffPeak, importRate, hourRate, recordedRate, priceImport, priceExport, load, slots, liveRate, upcoming, slotRate, trackerRows, setTracker };
 })();
