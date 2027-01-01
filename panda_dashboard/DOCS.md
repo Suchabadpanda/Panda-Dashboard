@@ -224,6 +224,10 @@ devices: {
 - The full table, with every period side by side and month by month, is in the Energy Tracker (0.66.1
   or later), on its Devices page. Opening Devices here as an administrator adds these devices to it,
   and later changes follow. What's changed or removed in the tracker stays that way there.
+- With the Energy Tracker (0.68.0 or later), finished days use its figures, so the two apps agree. It
+  may know where the house's power came from before Home Assistant did. Today is worked out here. A
+  screen that can't reach the tracker (a user who isn't an administrator) uses its own sums throughout.
+- Older days are kept in the browser, so the first opening on a new screen takes a few seconds longer.
 
 ## The other cards on Devices
 

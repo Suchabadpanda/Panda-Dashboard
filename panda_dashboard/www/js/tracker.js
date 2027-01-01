@@ -271,6 +271,26 @@ window.HD = window.HD || {};
     } catch (e) { again(); console.warn('Plugs not shared with the Energy Tracker', e); }
   }
 
+  // What the tracker (0.68.0 on) has for each of them, every finished day: id → { 'YYYY-MM-DD': [kWh, £] }.
+  // Used instead of this dashboard's own sums, so the two agree: the tracker may know where the
+  // house's power came from before Home Assistant did. Kept in this browser between visits.
+  const DAYS = 'hd.plugs.days'; let plugDays = null; let daysAt = 0; let daysOn = '';
+  try { plugDays = JSON.parse(localStorage.getItem(DAYS) || 'null'); } catch (e) { /* storage blocked */ }
+  // True when they changed
+  async function loadPlugDays() {
+    if (HD.config.tracker === false || S().mode !== 'live') return false;
+    const today = isoDay(Date.now());
+    if (daysOn === today && Date.now() - daysAt < 30 * 60e3) return false;
+    try {
+      if (!(await findTracker())) return false;
+      const found = (await getJson('/api/plugs/days')).devices; const text = JSON.stringify(found);
+      daysOn = today; daysAt = Date.now();
+      if (text === JSON.stringify(plugDays)) return false;
+      plugDays = found; try { localStorage.setItem(DAYS, text); } catch (e) { /* not kept */ }
+      return true;
+    } catch (e) { daysOn = today; daysAt = Date.now() - 25 * 60e3; return false; }   // busy, or an older one: again in 5 min
+  }
+
   const EVERY = 5 * 60e3;
   let timer = null;
   function init() {
@@ -294,7 +314,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, sharePlugs, firstUsed: (id) => firstUsed[id] || null, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
+  HD.tracker = { init, load, sharePlugs, firstUsed: (id) => firstUsed[id] || null, loadPlugDays, plugDays: (id) => (S().mode === 'live' && HD.config.tracker !== false && plugDays && plugDays[id]) || null, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

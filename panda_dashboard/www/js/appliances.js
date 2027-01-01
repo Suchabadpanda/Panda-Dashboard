@@ -29,6 +29,9 @@
  * lifetime is all that's recorded.
  *
  * Days more than RECENT days ago are worked out once and kept in this browser.
+ *
+ * With the Energy Tracker (0.68.0 on), its figures are used for every finished day (daysOf()).
+ * They're worked out the same way, but it may have readings of the house from further back.
  */
 window.HD = window.HD || {};
 
@@ -165,6 +168,7 @@ window.HD = window.HD || {};
           recentDay = today;
         } else await ask(addDays(today, -1), addDays(today, 1));
         loadedAt = Date.now(); changed();
+        if (HD.tracker) HD.tracker.loadPlugDays().then((fresh) => { if (fresh) changed(); });
         if (!full) {
           const oldest = kept ?? await beginning(now);
           for (let to = recent; to > oldest;) { const from = Math.max(oldest, addDays(to, -CHUNK)); await ask(from, to); to = from; }
@@ -174,12 +178,20 @@ window.HD = window.HD || {};
     })().finally(() => { busy = null; });
     return busy;
   }
+  // A device's days: the Energy Tracker's where it has them (finished days only), else worked out here
+  let merged = {}; let mergedFor = '';
+  function daysOf(id) {
+    const own = days[id]; const theirs = HD.tracker && HD.tracker.plugDays(id);
+    if (!theirs || !own) return own;
+    if (mergedFor !== version) { merged = {}; mergedFor = version; }
+    return merged[id] || (merged[id] = { ...own, ...theirs });
+  }
   let version = 0;
   function changed() { version += 1; if (document.getElementById('devices')) HD.app.refresh(); if (dialog && dialog.open) drawDialog(); }
 
   // [kWh, £] from `from` to now, or null when nothing's been worked out for it
   function sum(id, from, to = Infinity) {
-    const d = days[id]; if (!d) return null;
+    const d = daysOf(id); if (!d) return null;
     const a = dayKey(from); const b = to === Infinity ? null : dayKey(to); let any = false; const o = [0, 0];
     Object.entries(d).forEach(([k, v]) => { if (k >= a && (!b || k < b)) { o[0] += v[0]; o[1] += v[1]; any = true; } });
     return any ? o : null;
@@ -250,7 +262,7 @@ window.HD = window.HD || {};
     if (period === 'week' || period === 'month') {
       const n = period === 'week' ? 14 : 30;
       return Array.from({ length: n }, (_, i) => { const t = addDays(today, i - n + 1);
-        return { tip: fmt(t, { weekday: 'short', day: 'numeric', month: 'short' }), v: (id) => (days[id] || {})[dayKey(t)] || null, now: t >= from }; });
+        return { tip: fmt(t, { weekday: 'short', day: 'numeric', month: 'short' }), v: (id) => (daysOf(id) || {})[dayKey(t)] || null, now: t >= from }; });
     }
     return Array.from({ length: 12 }, (_, i) => { const a = monthStart(now, 11 - i); const b = monthStart(now, 10 - i);
       return { tip: fmt(a, { month: 'long', year: 'numeric' }), v: (id) => sum(id, a, b), now: period === 'life' || a >= from }; });
@@ -326,7 +338,7 @@ window.HD = window.HD || {};
     }
     if (span === 'days') {
       return Array.from({ length: 31 }, (_, i) => { const t = addDays(today, i - 30);
-        return { label: fmt(t, { day: 'numeric', month: 'short' }), tip: `${fmt(t, { weekday: 'short', day: 'numeric', month: 'short' })}${i === 30 ? ' (so far)' : ''}`, v: (id) => (days[id] || {})[dayKey(t)] || null }; });
+        return { label: fmt(t, { day: 'numeric', month: 'short' }), tip: `${fmt(t, { weekday: 'short', day: 'numeric', month: 'short' })}${i === 30 ? ' (so far)' : ''}`, v: (id) => (daysOf(id) || {})[dayKey(t)] || null }; });
     }
     return Array.from({ length: 12 }, (_, i) => { const a = monthStart(now, 11 - i); const b = monthStart(now, 10 - i);
       return { label: fmt(a, { month: 'short' }), tip: `${fmt(a, { month: 'long', year: 'numeric' })}${i === 11 ? ' (so far)' : ''}`, v: (id) => sum(id, a, b) }; });
