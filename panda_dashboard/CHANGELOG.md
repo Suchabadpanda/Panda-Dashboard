@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.188
+- Plugs and appliances use the Energy Tracker's figures for finished days, so the two apps agree
+
 ## 0.3.187
 - Plugs and appliances always reach the Energy Tracker, even when its list was started there; the date a device was first used can be entered in the tracker
 
