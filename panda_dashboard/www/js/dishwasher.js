@@ -94,7 +94,6 @@ window.HD = window.HD || {};
     return { salt: level(salt), rinse: level(rinse), care: care.length ? (any(care) ? 'due' : 'ok') : null,
       filter: filter.length ? (any(filter) ? 'due' : 'ok') : null, ids: [...salt.out, ...salt.low, ...rinse.out, ...rinse.low, ...care, ...filter] };
   }
-  const SUP_TEXT = { ok: 'OK', low: 'Running low', empty: 'Empty', due: 'Due' };
   const time = (id) => { const v = id && S().state(id); return v && !['unknown', 'unavailable'].includes(v) ? HD.u.time(v) : ''; };
 
   function summary() {
@@ -144,50 +143,38 @@ window.HD = window.HD || {};
     const ex = extras();
     const progs = programmes();
     const sup = supplies();
-    const warn = [
-      sup.salt === 'empty' ? 'Out of salt' : sup.salt === 'low' ? 'Salt is running low' : '',
-      sup.rinse === 'empty' ? 'Out of rinse aid' : sup.rinse === 'low' ? 'Rinse aid is running low' : '',
-      sup.filter === 'due' ? 'Clean the filter' : '',
-      sup.care === 'due' ? 'Machine care is due' : '',
-    ].filter(Boolean);
-    const supRow = [['Salt', sup.salt], ['Rinse aid', sup.rinse], ['Filter', sup.filter], ['Machine care', sup.care]].filter(([, v]) => v);
     const canStart = S().mode === 'live' ? remote && !running() && door !== 'open' && S().available(c.state) : !running();
     const why = !S().available(c.state) ? 'The dishwasher is offline.'
       : running() ? '' : door === 'open' ? 'Close the door to start it from here.'
       : !remote && S().mode === 'live' ? 'Press Remote Start on the dishwasher to start it from here.' : '';
-    return `
-      <section class="panel dishwasher-panel">
-        <header><h2>${esc(c.name || 'Dishwasher')}</h2><p>${esc(STATE[s] || HD.u.cap(s) || '–')}</p></header>
-        <div class="dw-main">
-          <span class="dw-icon ${running() ? 'running' : ''}">${icon('dish')}</span>
-          <div>
-            <p class="dw-state">${esc(summary())}</p>
-            ${running() && pct != null ? `<div class="soc-bar dw-bar"><i style="width:${pct}%"></i></div><p class="sub">${Math.round(pct)}% done</p>` : ''}
-          </div>
-        </div>
-        <dl class="kv dw-kv">
-          <div><dt>Programme</dt><dd>${esc((running() ? prog : startProg) || '–')}</dd></div>
-          <div><dt>Door</dt><dd>${esc(HD.u.cap(door || '–'))}</dd></div>
-          <div><dt>Finishes</dt><dd>${time(c.finish) || '–'}</dd></div>
-          <div><dt>Remote start</dt><dd>${remote ? 'On' : 'Off'}</dd></div>
-        </dl>
-        ${supRow.length ? `<dl class="kv dw-kv dw-supplies">${supRow.map(([k, v]) => `<div class="${v === 'ok' ? '' : v === 'low' ? 'low' : 'bad'}"><dt>${k}</dt><dd>${SUP_TEXT[v]}</dd></div>`).join('')}</dl>` : ''}
-        ${!running() && progs.length ? `
+    // What it wants: coloured where there's something to do, a tick where there isn't
+    const SUPPLY = { salt: ['Salt', { ok: 'Salt', low: 'Salt low', empty: 'Out of salt' }], rinse: ['Rinse aid', { ok: 'Rinse aid', low: 'Rinse aid low', empty: 'Out of rinse aid' }],
+      filter: ['Filter', { ok: 'Filter', due: 'Clean the filter' }], care: ['Machine care', { ok: 'Machine care', due: 'Machine care due' }] };
+    const supFacts = Object.entries(SUPPLY).filter(([k]) => sup[k]).map(([k, [, text]]) => [sup[k] === 'ok' ? 'check' : 'alert', text[sup[k]], sup[k] === 'ok' ? 'ok' : sup[k] === 'empty' ? 'bad' : 'low'])
+      .sort((a, b) => (a[2] === 'ok') - (b[2] === 'ok'));
+    const end = c.finish && Date.parse(S().state(c.finish)); const togo = Number.isFinite(end) && end > nowTs() ? HD.card.left(end - nowTs()) : '';
+    const offline = !S().available(c.state);
+    const big = offline ? 'Offline' : s === 'run' ? (togo ? `${togo} left` : 'Washing') : s === 'delayedstart' ? 'Starts later' : STATE[s] || HD.u.cap(s) || '–';
+    const extraNames = picks.map((k) => (ex.find(([e]) => e === k) || [])[2]).filter(Boolean);
+    const sub = offline ? '' : running() ? [prog, time(c.finish) ? `done at ${time(c.finish)}` : ''].filter(Boolean).join(', ') : door === 'open' ? 'Door open' : progs.length ? '' : startProg;
+    const pickers = running() || !progs.length ? '' : `
         <p class="dw-label">Programme</p><div class="dw-pick" role="radiogroup" aria-label="Programme">
           ${progs.map((p) => `<button class="chip ${p === pick ? 'on' : ''}" role="radio" aria-checked="${p === pick}" data-dw-prog="${esc(p)}">${esc(progName(p))}</button>`).join('')}
         </div>
         ${ex.length ? `<p class="dw-label">Extras</p><div class="dw-pick extras" aria-label="Extras">
           ${ex.map(([k, , label]) => `<button class="chip ${picks.includes(k) ? 'on' : ''}" aria-pressed="${picks.includes(k)}" data-dw-extra="${k}">${esc(label)}</button>`).join('')}
-        </div>` : ''}` : ''}
-        ${warn.length ? `<p class="dw-warn">${icon('alert')}${warn.map(esc).join(' · ')}</p>` : ''}
-        <div class="dw-actions">
-          ${running()
-            ? (c.stop ? `<button class="btn ghost" data-dw="stop">${icon('power')}Stop</button>` : '')
-            : `<button class="btn ghost" data-dw="now" ${canStart ? '' : 'disabled'}>Start ${esc(startProg)} now</button>
-               <button class="btn primary" data-dw="cheap" ${canStart ? '' : 'disabled'}>${cheapAt ? `Start at ${String(t.offPeakStart).padStart(2, '0')}:00 (${pence(t.offPeak)})` : `Start now on the cheap rate (${pence(t.offPeak)})`}</button>`}
-        </div>
-        ${why ? `<p class="sub dw-why">${esc(why)}</p>` : ''}
-      </section>`;
+        </div>` : ''}`;
+    return HD.card.appliance({
+      cls: 'dishwasher-panel', name: c.name || 'Dishwasher', tone: 'var(--s-dish)', ic: 'dish', icCls: 'dw-icon', busy: running(), turning: s === 'run', pct,
+      head: offline ? 'Offline' : STATE[s] || HD.u.cap(s) || '–', headCls: s === 'error' ? 'bad' : s === 'actionrequired' ? 'mid' : s === 'finished' ? 'good' : '',
+      big, sub, facts: supFacts,
+      fold: HD.card.fold('dishwasher', `<b>${esc(startProg)}</b>${extraNames.length ? ` with ${esc(extraNames.join(', ').toLowerCase())}` : ''}`, pickers),
+      actions: running()
+        ? (c.stop ? `<button class="btn ghost" data-dw="stop">${icon('power')}Stop</button>` : '')
+        : `<button class="btn ghost" data-dw="now" ${canStart ? '' : 'disabled'}>Start now</button>
+           <button class="btn primary" data-dw="cheap" ${canStart ? '' : 'disabled'}>${cheapAt ? `Start at ${String(t.offPeakStart).padStart(2, '0')}:00 (${pence(t.offPeak)})` : `Start now on the cheap rate (${pence(t.offPeak)})`}</button>`,
+      why,
+    });
   }
 
   function alerts() {

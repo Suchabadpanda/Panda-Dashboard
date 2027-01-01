@@ -202,7 +202,7 @@ window.HD = window.HD || {};
 
   function cardHtml() {
     if (!enabled()) return '';
-    const c = cfg(); const pl = c.plug || {};
+    const c = cfg();
     const total = S().num(c.total); const left = minsLeft();
     const pct = busy() && total && left != null ? Math.max(0, Math.min(100, ((total - left) / total) * 100)) : null;
     const startOk = btnOk(c.buttons.start);
@@ -212,46 +212,33 @@ window.HD = window.HD || {};
     const head = plugOff() ? 'Plug off' : !avail(c.status) ? 'Offline' : running() ? 'Running' : paused() ? 'Paused' : st() === 'alarm' ? 'Alarm' : online() ? 'On' : 'Off';
     const est = estimate();
     const wk = week();
-    const todayKwh = S().num(c.today) ?? (pl.today ? S().num(pl.today) : null);
-    const plugW = pl.power ? S().num(pl.power) : null;
-    const why = plugOff() ? `Its smart plug is switched off. Turn it on under Smart plugs to use the ${c.name.toLowerCase()}.`
+    const why = plugOff() ? `Its smart plug is switched off. Turn it on under Plugs and appliances to use the ${c.name.toLowerCase()}.`
       : !avail(c.status) ? 'Home Assistant can’t reach it. It may be switched off at the wall, or ConnectLife is down.'
       : !online() ? 'It’s switched off. Turn it on at the machine to use it from here.'
       : doorOpen && !busy() ? 'Close the door to start it.'
       : !busy() && !startOk ? 'Start isn’t available yet. Check that remote control is on in the ConnectLife app or on the dryer.' : '';
     const chk = checks();
-    const okList = [[c.waterbox, 'Water tank'], [c.filter, 'Lint filter']].filter(([id]) => avail(id));
-    return `
-      <section class="panel washer-panel dryer-panel">
-        <header><h2>${esc(c.name)}</h2><p>${esc(head)}</p></header>
-        <div class="dw-main">
-          <span class="dw-icon td-icon ${running() ? 'running' : ''}">${icon('dryer')}</span>
-          <div>
-            <p class="dw-state">${esc(summary())}</p>
-            ${pct != null ? `<div class="soc-bar dw-bar"><i style="width:${pct}%"></i></div><p class="sub">${hm(left)} left</p>` : ''}
-          </div>
-        </div>
-        ${chk.length ? `<ul class="td-checks">${chk.map(([ic, t, lvl]) => `<li class="${lvl}">${icon(ic)}<span>${esc(t.replace(`${c.name}: `, '').replace(/^./, (x) => x.toUpperCase()))}</span></li>`).join('')}</ul>`
-          : okList.length && avail(c.status) && !plugOff() ? `<p class="sub td-ok">${icon('check')}${okList.map(([, n]) => n).join(' and ')} OK${avail(c.door) ? ` · door ${doorOpen ? 'open' : 'closed'}` : ''}</p>` : ''}
-        <dl class="kv dw-kv">
-          ${busy() || ph() === 'delay_start_waiting' ? `<div><dt>Finishes</dt><dd>${finishText() || '–'}</dd></div>` : ''}
-          ${avail(c.program) ? `<div><dt>Programme</dt><dd>${esc(progName(S().state(c.program)))}${avail(c.dryTime) ? ` <small>${esc(drynessName(S().state(c.dryTime)).toLowerCase())}</small>` : ''}${busy() ? '' : ` · ${hm(total)}`}</dd></div>` : ''}
-          ${est ? `<div><dt>${busy() ? 'This dry' : 'Programme uses'}</dt><dd>≈ ${est.kwh.toFixed(2)} kWh${est.cost != null ? ` <small>${money(est.cost)} now</small>` : ''}</dd></div>` : ''}
-          ${todayKwh != null ? `<div><dt>Used today</dt><dd>${HD.u.kwh(todayKwh, 2)}</dd></div>` : ''}
-          ${pl.month && S().num(pl.month) != null ? `<div><dt>This month</dt><dd>${HD.u.kwh(S().num(pl.month), 1)} <small>plug</small></dd></div>` : ''}
-          ${plugW != null && (busy() || plugW >= 1) ? `<div><dt>Drawing now</dt><dd>${Math.round(plugW)} W</dd></div>` : ''}
-          <div><dt>This week</dt><dd>${hist ? `${wk.n} ${wk.n === 1 ? 'dry' : 'dries'}${wk.n ? ` · ${hm(wk.ms / 60e3)}` : ''}` : '–'}</dd></div>
-          <div class="wide"><dt>Last dry</dt><dd>${esc(lastText() || ((hist || []).some((x) => !x.end) ? 'Drying now' : '–'))}</dd></div>
-        </dl>
-        ${online() && !plugOff() ? settingsHtml(canSet) : ''}
-        ${canAct ? `<div class="dw-actions">
-          ${running() ? `<button class="btn ghost" data-td="pause" ${btnOk(c.buttons.pause) ? '' : 'disabled'}>Pause</button>`
-            : paused() ? `<button class="btn primary" data-td="start" ${startOk && !doorOpen ? '' : 'disabled'}>Resume</button>`
-            : `<button class="btn primary" data-td="start" ${startOk && !doorOpen ? '' : 'disabled'}>Start</button>`}
-          ${busy() || ph() === 'delay_start_waiting' ? `<button class="btn ghost" data-td="stop" ${btnOk(c.buttons.stop) ? '' : 'disabled'}>${icon('power')}Stop</button>` : ''}
-        </div>` : ''}
-        ${why ? `<p class="sub dw-why">${esc(why)}</p>` : ''}
-      </section>`;
+    const delayed = ph() === 'delay_start_waiting'; const s = summary();
+    const big = busy() && left != null && left > 0 && running() ? `${hm(left)} left` : s.split(' · ')[0].replace(/ at \d\d:\d\d$/, '');
+    const what = avail(c.program) ? `${progName(S().state(c.program))}${avail(c.dryTime) ? `, ${drynessName(S().state(c.dryTime)).toLowerCase()}` : ''}` : '';
+    const sub = busy() || delayed ? [what, finishText() ? `done at ${finishText()}` : ''].filter(Boolean).join(', ')
+      : justFinished() ? `${!online() && last() ? `At ${HD.u.time(last().end)}, ready` : 'Ready'} to unload` : '';
+    const ok = (id, good, when) => (avail(id) && !on(id) ? ['check', good, 'ok'] : when || null);
+    return HD.card.appliance({
+      cls: 'dryer-panel', name: c.name, tone: HD.appliances.toneOf('dryer', 'var(--c4)'), ic: 'dryer', icCls: 'td-icon', busy: busy(), turning: running(), pct, head,
+      headCls: st() === 'alarm' || errorCode() ? 'bad' : justFinished() ? 'good' : paused() ? 'mid' : '', big, sub,
+      warn: chk.length ? `<ul class="td-checks">${chk.map(([ic, t, lvl]) => `<li class="${lvl}">${icon(ic)}<span>${esc(t.replace(`${c.name}: `, '').replace(/^./, (x) => x.toUpperCase()))}</span></li>`).join('')}</ul>` : '',
+      facts: [...(plugOff() || !avail(c.status) ? [] : [ok(c.waterbox, 'Water tank'), ok(c.filter, 'Lint filter'), doorOpen ? ['door', 'Door open', busy() ? 'bad' : 'low'] : null]),
+        est && online() ? ['bolt', `About ${est.kwh.toFixed(2)} kWh${est.cost != null ? `, ${money(est.cost)} at the rate now` : ''}`] : null,
+        hist && wk.n ? ['calendar', `${wk.n} ${wk.n === 1 ? 'dry' : 'dries'} this week, ${hm(wk.ms / 60e3)}`] : null,
+        lastText() ? ['clock', `Last dry ${lastText().replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}`] : null],
+      fold: online() && !plugOff() ? HD.card.fold('dryer', canSet ? `<b>${esc(what || 'Settings')}</b>${total ? `, ${hm(total)}` : ''}` : '<b>Options</b>', settingsHtml(canSet)) : '',
+      actions: !canAct ? '' : `${running() ? `<button class="btn ghost" data-td="pause" ${btnOk(c.buttons.pause) ? '' : 'disabled'}>Pause</button>`
+        : paused() ? `<button class="btn primary" data-td="start" ${startOk && !doorOpen ? '' : 'disabled'}>Resume</button>`
+        : `<button class="btn primary" data-td="start" ${startOk && !doorOpen ? '' : 'disabled'}>Start</button>`}
+        ${busy() || delayed ? `<button class="btn ghost" data-td="stop" ${btnOk(c.buttons.stop) ? '' : 'disabled'}>${icon('power')}Stop</button>` : ''}`,
+      why,
+    });
   }
 
   function alerts() {

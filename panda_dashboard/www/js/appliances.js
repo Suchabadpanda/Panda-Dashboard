@@ -210,6 +210,8 @@ window.HD = window.HD || {};
   // A colour each, the same here and in the History dialog: it goes with the device, not its rank
   const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--s-grid)'];
   const tone = (p) => COLORS[list().filter((x) => x.id).findIndex((x) => x.key === p.key)] || 'var(--muted)';
+  // The colour a washing machine or dryer has here, for its own card
+  const toneOf = (kind, other) => { const p = list().find((x) => x.id && iconOf(x) === kind); return p ? tone(p) : other; };
   // The icon from config, or one that suits the name
   const NAMED = [[/tumble|dryer/i, 'dryer'], [/wash/i, 'washer'], [/dish/i, 'dish'], [/vacuum|hoover/i, 'vacuum'], [/\btv\b|telly|television/i, 'tv'], [/computer|\bpc\b|laptop|desktop|monitor/i, 'pc']];
   const iconOf = (p) => p.icon || (NAMED.find(([re]) => re.test(p.name)) || [0, 'plug'])[1];
@@ -347,7 +349,7 @@ window.HD = window.HD || {};
       ${missing || lifeNote ? `<p class="note">${[missing, lifeNote].filter(Boolean).join(' ')}</p>` : ''}
       <ul class="ap-share">${[{ key: 'all', name: 'All of these', v: total(all, u), c: 'var(--muted)' }, ...all.map((p) => ({ key: p.key, name: p.name, v: total([p], u), c: tone(p), bar: true })).sort((a, b) => b.v - a.v)]
         .map((x) => `<li><button data-ap-who="${x.key}" class="${who === x.key ? 'on' : ''}" aria-pressed="${who === x.key}" style="--tone:${x.c}"><span>${esc(x.name)}</span><i>${x.bar ? `<b style="width:${Math.max(0, (x.v / biggest) * 100).toFixed(1)}%"></b>` : ''}</i><em>${show(x.v)}</em></button></li>`).join('')}</ul>
-      <p class="note">Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.</p>`);
+      <p class="note">Cost follows where the power came from each hour: the grid at that hour's rate, the battery at the cheap rate, solar free.${HD.tracker && HD.tracker.panel ? ` The full table, month by month, is on the Devices page of the <a href="${esc(HD.ha.baseUrl() + HD.tracker.panel)}" target="_top">Energy Tracker</a>.` : ''}</p>`);
     const box = dialog.querySelector('#ap-chart'); const key = [who, span, unit, version].join('|');
     if (box._key === key) return;
     box._key = key;
@@ -388,5 +390,5 @@ window.HD = window.HD || {};
     const b = ev.target.closest('[data-ap-history]'); if (b) open(b.dataset.apHistory);
   });
 
-  HD.appliances = { html, load, extraIds, housePrice, sum, lifetime, estimate, list };
+  HD.appliances = { html, load, extraIds, housePrice, sum, lifetime, estimate, list, toneOf };
 })();

@@ -113,17 +113,20 @@ HD.views = HD.views || {};
       const av = pv.list.map((x) => ({ x, a: averages(x) }));
       const anyKwp = pv.list.some((x) => x.kwp);
       const perK = (v, x) => (x.kwp && v != null ? `<small>${(v / x.kwp).toFixed(v / x.kwp >= 20 ? 0 : 2)} kWh/kWp</small>` : '');
-      const cards = av.map(({ x, a }) => `<div class="pv-card" style="--tone:${x.colour}">
+      // What matters at a glance; the averages and lifetime are under More figures
+      const cards = av.map(({ x, a }) => { const w = S().num(x.power); const lit = w != null && w * 1000 >= 20; const v = HD.pvcheck ? HD.pvcheck.verdictOf(x.name) : null;
+        return `<div class="pv-card ${lit ? 'lit' : ''}" style="--tone:${x.colour}">
+          <div class="pv-top"><span class="ap-icon">${HD.u.icon('sun')}</span><div><h3>${esc(x.name)}</h3><p>${w == null ? 'No reading' : `${HD.u.kw(w)} now`}</p></div>${v && v[0] ? `<span class="hl-pill ${{ ok: 'good', warn: 'mid', bad: 'bad' }[v[0]]}">${v[1]}</span>` : ''}</div>
+          <p class="pv-big"><b>${kwh(x.today, 1)}</b><span>today</span></p>
+          <p class="pv-vs">${a.day ? `<i><b style="width:${Math.min(100, (x.today / Math.max(a.best || 0, x.today, 0.001)) * 100).toFixed(0)}%"></b><u style="left:${Math.min(100, (a.day / Math.max(a.best || 0, x.today, 0.001)) * 100).toFixed(0)}%"></u></i><span>Usually ${kwh(a.day, 1)} a day, best ${kwh(a.best, 1)}</span>` : ''}</p></div>`; }).join('');
+      const detail = `<div class="pv-cards pv-detail">${av.map(({ x, a }) => `<div style="--tone:${x.colour}">
           <h3><i></i>${esc(x.name)}${x.kwp ? ` <small>${x.kwp} kWp</small>` : ''}</h3>
           <dl class="kv">
-            <div><dt>Now</dt><dd>${HD.u.kw(S().num(x.power))}</dd></div>
-            <div><dt>Today</dt><dd>${kwh(x.today, 1)}</dd></div>
             <div><dt>Daily average</dt><dd>${kwh(a.day, 1)}${perK(a.day, x)}</dd></div>
             <div><dt>Monthly average</dt><dd>${kwh(a.month, 0)}${perK(a.month, x)}</dd></div>
             <div><dt>This month</dt><dd>${kwh(a.thisMonth, 0)}</dd></div>
-            <div><dt>Best day</dt><dd>${kwh(a.best, 1)}</dd></div>
             <div><dt>Lifetime</dt><dd>${big(lifetime(x))}${perK(lifetime(x), x)}</dd></div>
-          </dl></div>`).join('');
+          </dl></div>`).join('')}</div>`;
       const lifes = pv.list.map(lifetime);
       const total = lifes.every((v) => v != null) && lifes.length > 1 ? lifes.reduce((a, v) => a + v, 0) : null;
       // How the strings compare: share of the total, and per kWp when sizes are known
@@ -136,9 +139,7 @@ HD.views = HD.views || {};
       }
       body = `<div class="pv-cards">${cards}</div>
         <div id="chart-pv" class="chart-box"></div>
-        ${compare}
-        ${HD.pvcheck ? HD.pvcheck.html() : ''}
-        ${total != null ? `<p class="sub pv-total">Lifetime, all strings: <strong>${big(total)}</strong>${pv.list.every((x) => x.energy) ? ", from the inverter's own counters" : ''}.</p>` : ''}`;
+        ${HD.card.fold('strings', '<b>More figures</b>', `${detail}${compare}${HD.pvcheck ? HD.pvcheck.html() : ''}${total != null ? `<p class="sub pv-total">Lifetime, all strings: <strong>${big(total)}</strong>${pv.list.every((x) => x.energy) ? ", from the inverter's own counters" : ''}.</p>` : ''}`, true)}`;
     }
     return `<section class="panel wide pv-panel"><header><h2>Solar strings</h2>${seg}</header>${body}</section>`;
   }
@@ -178,13 +179,22 @@ HD.views = HD.views || {};
     render();
   });
 
+  // The battery's health as a ring, and how warm the cells and the inverter are on a scale
+  function hardwareHtml(e) {
+    const soh = S().num(e.soh); const mode = HD.u.emsLabel(S().state(e.emsMode));
+    const warmth = (label, t, from, to) => `<div class="warmth"><span>${label}</span><b>${t == null ? '–' : `${Math.round(t)}°`}</b><i>${t == null ? '' : `<u style="left:${Math.max(2, Math.min(98, ((t - from) / (to - from)) * 100)).toFixed(0)}%"></u>`}</i></div>`;
+    return `<section class="panel hw-panel"><header><h2>Battery and inverter</h2>${mode ? `<span class="hl-pill off">${esc(mode)}</span>` : ''}</header>
+      <div class="hw">${HD.card.ring(soh, `<b>${pct(soh)}</b><small>health</small>`, 'big')}
+        <div>${warmth('Battery cells', S().num(e.cellTemp), 0, 50)}${warmth('Inverter', S().num(e.inverterTemp), 0, 80)}</div></div></section>`;
+  }
+
   function html() {
     const d = HD.config.devices;
     // Battery-powered sensors, lowest first
     const bats = (d.sensorBatteries || []).map((id) => ({ id, v: S().num(id), name: (S().attr(id, 'friendly_name') || id).replace(/\s*battery( percentage| level)?$/i, '') }))
       .filter((b) => S().get(b.id)).sort((a, b) => (a.v ?? 101) - (b.v ?? 101));
-    const batRows = bats.map((b) => `<li class="${b.v != null && b.v < 15 ? 'low' : b.v != null && b.v < 30 ? 'mid' : ''}"><span>${esc(b.name)}</span>
-      <i class="bat-meter"><b style="width:${b.v ?? 0}%"></b></i><strong>${b.v == null ? '–' : `${Math.round(b.v)}%`}</strong></li>`).join('');
+    const batRows = bats.map((b) => `<li class="${b.v != null && b.v < 15 ? 'low' : b.v != null && b.v < 30 ? 'mid' : ''}"><i class="cellbat"><b style="width:${b.v ?? 0}%"></b></i><strong>${b.v == null ? '–' : `${Math.round(b.v)}%`}</strong><span>${esc(b.name)}</span></li>`).join('');
+    const lowBats = bats.filter((b) => b.v != null && b.v < 30).length;
 
     const e = HD.config.energy;
     return `
@@ -193,17 +203,9 @@ HD.views = HD.views || {};
         ${HD.dishwasher ? HD.dishwasher.cardHtml() : ''}
         ${HD.washer ? HD.washer.cardHtml() : ''}
         ${HD.dryer ? HD.dryer.cardHtml() : ''}
-        <section class="panel"><header><h2>Solar and battery hardware</h2></header>
-          <dl class="kv">
-            <div><dt>EMS mode</dt><dd>${esc(HD.u.emsLabel(S().state(e.emsMode)) || '–')}</dd></div>
-            <div><dt>Battery health</dt><dd>${pct(S().num(e.soh))}</dd></div>
-            <div><dt>Cell temp</dt><dd>${S().num(e.cellTemp) ?? '–'}°C</dd></div>
-            <div><dt>Inverter temp</dt><dd>${S().num(e.inverterTemp) ?? '–'}°C</dd></div>
-            <div><dt>Roof strings now</dt><dd>${HD.u.kw(S().num(e.pv1Power))}</dd></div>
-            <div><dt>Ground mount now</dt><dd>${HD.u.kw(S().num(e.pv2Power))}</dd></div>
-          </dl></section>
+        ${hardwareHtml(e)}
         ${HD.health ? HD.health.haHtml() + HD.health.nasHtml() : ''}
-        ${bats.length ? `<section class="panel wide"><header><h2>Sensor batteries</h2><p>Lowest first</p></header><ul class="bat-list">${batRows}</ul></section>` : ''}
+        ${bats.length ? `<section class="panel wide"><header><h2>Sensor batteries</h2><span class="hl-pill ${lowBats ? 'mid' : 'good'}">${lowBats ? `${lowBats} low` : 'All fine'}</span></header><ul class="bat-list">${batRows}</ul></section>` : ''}
         ${stringsHtml()}
       </div>`;
   }
@@ -217,6 +219,7 @@ HD.views = HD.views || {};
       render();
       if (!pv || Date.now() - pvAt > 10 * 60e3) loadStrings().then(render);
       if (HD.appliances) HD.appliances.load();
+      if (HD.tracker && HD.tracker.sharePlugs) HD.tracker.sharePlugs();
       if (HD.health) HD.health.load();
     },
   };

@@ -236,6 +236,28 @@ window.HD = window.HD || {};
     };
   }
 
+  // ── The list of plugs and appliances ──
+  // The tracker (0.66.0 on) has the full table of what each used. Its list comes from here, so
+  // it's kept in one place, config.js: sent when the tracker has none yet, or has an older copy
+  // of this one. Once it's changed in the tracker it's the tracker's own, and left alone.
+  let plugsAt = 0;
+  async function sharePlugs() {
+    if (HD.config.tracker === false || S().mode !== 'live' || !HD.access.canControl() || !HD.appliances) return;
+    if (plugsAt && Date.now() - plugsAt < 3600e3) return;
+    plugsAt = Date.now();
+    const devices = HD.appliances.list().filter((p) => p.id && /^sensor\.[a-z0-9_]+$/.test(p.id))
+      .map((p) => ({ name: String(p.name).slice(0, 40), entity: p.id, lifetime: p.life || '', since: p.since || '', max_kw: p.maxKw || 3.5 }))
+      .filter((d, i, all) => all.findIndex((x) => x.entity === d.entity) === i);
+    if (!devices.length || !(await findTracker())) { plugsAt = 0; return; }
+    try {
+      const has = await getJson('/api/plugs');
+      const same = JSON.stringify(has.settings.devices.map((d) => [d.name, d.entity, d.lifetime, d.since, d.max_kw])) === JSON.stringify(devices.map((d) => [d.name, d.entity, d.lifetime, d.since, d.max_kw]));
+      if (has.configured && (has.settings.source !== 'panda' || same)) return;
+      const r = await fetch(`${base}/api/plugs/settings`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'panda', devices }) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    } catch (e) { console.warn('Plug list not shared with the Energy Tracker', e); }   // an older tracker has no such page
+  }
+
   const EVERY = 5 * 60e3;
   let timer = null;
   function init() {
@@ -259,7 +281,7 @@ window.HD = window.HD || {};
     });
   }
 
-  HD.tracker = { init, load, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
+  HD.tracker = { init, load, sharePlugs, tariffs, rates, driftAlerts, get cop() { return state.cop; }, get weather() { return state.weather; }, get loadedAt() { return state.loadedAt; }, get panel() { return slug ? `/${slug}` : null; },
     // Only today's: after midnight the last figures belong to yesterday until the next load
     get income() { const i = state.income; return i && (S().mode === 'demo' || i.day === new Date().toDateString()) ? i : null; },
     get incomeYesterday() { const i = state.incomeYesterday; return i && (S().mode === 'demo' || i.day === yesterdayKey()) ? i : null; } };

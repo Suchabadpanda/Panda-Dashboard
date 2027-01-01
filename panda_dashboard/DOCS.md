@@ -157,7 +157,7 @@ nothing is sent. What each string makes of that sunlight is learned from its own
 by hour, so shade and a tilt that's a little out are allowed for. On dull winter days expect it to
 be out by a third or so either way.
 
-**String check**, under Solar strings on Devices, sets what each string made each day against the
+**String check**, under Solar strings, More figures on Devices, sets what each string made each day against the
 sunlight that fell on it. The forecast can't point out a loss, as it learns from the last 28 days and
 gets used to it.
 
@@ -220,7 +220,22 @@ devices: {
   `import`, `discharge`): the grid at that hour's rate, the battery at the cheap rate, solar free.
   Standing charge isn't included.
 - Switching asks first; `confirm: false` on a plug skips that.
+- The full table, with every period side by side and month by month, is in the Energy Tracker (0.66.0
+  or later), on its Devices page. It uses this list: opening Devices here as an administrator sends
+  it across, and again when it changes. Once the list is changed in the tracker, it's left alone.
 - Older days are kept in the browser, so the first opening on a new screen takes a few seconds longer.
+
+## The other cards on Devices
+
+- **Dishwasher, washing machine, tumble dryer**: a ring for how far through it is, the time left and
+  when it will be done. Anything to see to is in colour. Programmes and settings open from the line
+  above the buttons.
+- **Battery and inverter**: the battery's health, and the cells' (0 to 50 °C) and the inverter's
+  (0 to 80 °C) temperatures on a scale.
+- **Sensor batteries**: lowest first, amber under 30% and red under 15%.
+- **Solar strings**: each string's power now and today's kWh. The bar runs to the best day of the
+  last 30, with a mark at the average. Averages, lifetime and the string check are under **More
+  figures**, which stays open on that screen once opened.
 
 ## Home Assistant and NAS health
 

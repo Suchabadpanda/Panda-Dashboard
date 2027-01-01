@@ -129,6 +129,8 @@ window.HD = window.HD || {};
       ${list.map((x) => { const [cls, text] = verdict(x, all); return `<tr><td>${esc(x.name)}</td><td>${x.recent != null ? p(x.recent) : '–'}</td><td>${x.usual != null ? p(x.usual) : '–'}</td>${year ? `<td>${x.now != null ? p(x.now) : '–'}</td><td>${x.year != null ? p(x.year) : '–'}</td>` : ''}<td class="${cls}">${text}</td></tr>`; }).join('')}
       </tbody></table></div>`;
   }
+  // A string's verdict in a few words, by its name: [cls, text], or null
+  const verdictOf = (name) => { if (!enabled() || !list) return null; const x = list.find((y) => y.name === name); return x ? verdict(x, together(list)) : null; };
   function alerts() {
     if (!enabled() || !list) return [];
     if (together(list)) return [['alert', 'All solar strings are well down on what the sunlight should give: snow, an export limit or the inverter?', 'warning']];
@@ -136,5 +138,5 @@ window.HD = window.HD || {};
       : x.slow ? [['alert', `Solar: ${x.name} is making ${p(x.yearDrop)} less of the sunlight than this time last year. It may need cleaning.`, 'info']] : []));
   }
 
-  HD.pvcheck = { enabled, load, html, alerts, assess, together };
+  HD.pvcheck = { enabled, load, html, alerts, verdictOf, assess, together };
 })();

@@ -110,7 +110,7 @@ window.HD = window.HD || {};
   }
 
   // ── Cards ──
-  const meter = (label, v, text, cls = '') => `<div class="hl-meter ${cls}"><dt>${label}</dt><dd>${text}</dd><i class="bat-meter"><b style="width:${v == null ? 0 : Math.max(0, Math.min(100, v)).toFixed(0)}%"></b></i></div>`;
+  const dial = (label, v, text, small, cls = '') => `<div class="dial ${cls}">${HD.card.ring(v, `<b>${text}</b>${small ? `<small>${small}</small>` : ''}`)}<span>${label}</span></div>`;
   function pill(issues) {
     const l = issues.map((x) => x[1]);
     return l.includes('critical') ? '<span class="hl-pill bad">Problem</span>' : l.includes('warning') ? '<span class="hl-pill mid">Check</span>' : '<span class="hl-pill">Healthy</span>';
@@ -121,35 +121,37 @@ window.HD = window.HD || {};
   function haHtml() {
     const d = HD.config.devices || {}; const issues = haIssues(); const disk = box && box.disk;
     const pct = (v) => (v == null ? '…' : `${Math.round(v)}%`);
+    const last = S().state(d.backupLast); const next = S().state(d.backupNext);
     return `<section class="panel hl-panel"><header><h2>${icon('house')}Home Assistant</h2>${pill(issues)}</header>
-      <dl class="kv hl-kv">
-        ${sys ? meter('Processor', sys.cpu_percent, pct(sys.cpu_percent), level(sys.cpu_percent, 85, 95)) : ''}
-        ${sys ? meter('Memory', sys.memory_used_percent, `${pct(sys.memory_used_percent)} <small>of ${((sys.memory_used_mb + sys.memory_free_mb) / 1024).toFixed(1)} GB</small>`, level(sys.memory_used_percent, 80, 90)) : ''}
-        ${disk ? meter('Storage', (disk.used / disk.total) * 100, `${disk.free.toFixed(1)} GB free <small>of ${Math.round(disk.total)} GB</small>`, disk.free < 3 ? 'bad' : disk.free < 6 ? 'mid' : '') : ''}
-        <div><dt>Last backup</dt><dd>${S().state(d.backupLast) ? ago(S().state(d.backupLast)) : '–'}</dd></div>
-        <div><dt>Next backup</dt><dd>${S().state(d.backupNext) ? until(S().state(d.backupNext)) : '–'}</dd></div>
-        ${box && box.boot ? `<div><dt>Running for</dt><dd>${upFor(HD.u.now() - box.boot)}</dd></div>` : ''}
-        <div><dt>Connection</dt><dd>${esc(S().message)}</dd></div>
-      </dl>${notes(issues)}</section>`;
+      ${sys || disk ? `<div class="dials">
+        ${sys ? dial('Processor', sys.cpu_percent, pct(sys.cpu_percent), '', level(sys.cpu_percent, 85, 95)) : ''}
+        ${sys ? dial('Memory', sys.memory_used_percent, pct(sys.memory_used_percent), `of ${((sys.memory_used_mb + sys.memory_free_mb) / 1024).toFixed(1)} GB`, level(sys.memory_used_percent, 80, 90)) : ''}
+        ${disk ? dial('Storage', (disk.used / disk.total) * 100, pct((disk.used / disk.total) * 100), `${disk.free.toFixed(1)} GB free`, disk.free < 3 ? 'bad' : disk.free < 6 ? 'mid' : '') : ''}
+      </div>` : ''}${notes(issues)}
+      ${HD.card.facts([last && !issues.some(([t]) => /last backup/.test(t)) ? ['check', `Backed up ${ago(last)}`, 'ok'] : null, next ? ['calendar', `Next backup ${until(next)}`] : null, box && box.boot ? ['clock', `Running for ${upFor(HD.u.now() - box.boot)}`] : null])}</section>`;
   }
   function nasHtml() {
     const c = nas(); if (!c) return '';
     const n = (k) => S().num(`sensor.${c.id}_${k}`); const issues = nasIssues(c);
     if (!seen(`sensor.${c.id}_volume_1_status`)) return `<section class="panel hl-panel"><header><h2>${icon('server')}${esc(c.name)}</h2><span class="hl-pill off">Offline</span></header><p class="note">Home Assistant can't reach it.</p></section>`;
     const t = n('temperature'); const cpu = n('cpu_utilisation_total') ?? n('cpu_utilization_total'); const mem = n('memory_usage_real');
-    const deg = (v, w, h) => `<span class="${level(v, w, h)}">${v == null ? '–' : `${Math.round(v)}°`}</span>`;
     // Used space comes in whichever unit Home Assistant shows it in
     const size = (id) => { const v = S().num(id); return v == null ? '' : `${v < 10 ? v.toFixed(2) : Math.round(v)} ${esc(S().attr(id, 'unit_of_measurement') || '')} used`; };
-    const vols = numbered(c.id, 'volume', 'status').map((i) => { const s = read(`sensor.${c.id}_volume_${i}_status`); return `<li><strong>Volume ${i}</strong><small class="${s === 'normal' ? '' : 'bad'}">${s ? word(s) : 'Unknown'}</small><em>${size(`sensor.${c.id}_volume_${i}_used_space`)}</em></li>`; });
-    const drives = numbered(c.id, 'drive', 'status').map((i) => { const s = read(`sensor.${c.id}_drive_${i}_status`);
-      return `<li class="${s === 'not_use' ? 'idle' : ''}"><strong>Drive ${i}</strong><small class="${['normal', 'not_use', 'initialized'].includes(s) ? '' : 'bad'}">${s ? word(s) : 'Unknown'}</small><em>${deg(n(`drive_${i}_temperature`), c.driveWarm, c.driveHot)}</em></li>`; });
+    const good = (s) => ['normal', 'not_use', 'initialized'].includes(s);
+    // How full volume 1 is, where the integration gives a percentage; else each volume's used space
+    const full = (() => { const id = `sensor.${c.id}_volume_1_volume_used`; return S().attr(id, 'unit_of_measurement') === '%' ? S().num(id) : null; })();
+    const vols = numbered(c.id, 'volume', 'status').map((i) => { const s = read(`sensor.${c.id}_volume_${i}_status`);
+      return [s === 'normal' ? 'check' : 'alert', [`Volume ${i}`, s === 'normal' ? '' : s ? word(s).toLowerCase() : 'unknown', size(`sensor.${c.id}_volume_${i}_used_space`)].filter(Boolean).join(', '), s === 'normal' ? 'ok' : 'bad']; });
+    const drives = numbered(c.id, 'drive', 'status').map((i) => { const s = read(`sensor.${c.id}_drive_${i}_status`); const dt = n(`drive_${i}_temperature`); const lvl = level(dt, c.driveWarm, c.driveHot);
+      return `<li class="${!good(s) ? 'bad' : lvl} ${s === 'not_use' ? 'idle' : ''}" title="${esc(`Drive ${i}: ${s ? word(s) : 'unknown'}`)}"><span>Drive ${i}</span><b>${dt == null ? '–' : `${Math.round(dt)}°`}</b><small>${s ? word(s) : 'Unknown'}</small></li>`; });
     return `<section class="panel hl-panel"><header><h2>${icon('server')}${esc(c.name)}</h2>${pill(issues)}</header>
-      <dl class="kv hl-kv">
-        ${meter('Processor', cpu, cpu == null ? '–' : `${Math.round(cpu)}%`)}
-        ${meter('Memory', mem, mem == null ? '–' : `${Math.round(mem)}%`, level(mem, 85, 95))}
-        <div><dt>Temperature</dt><dd>${deg(t, c.warm, c.hot)}</dd></div>
-      </dl>
-      <ul class="hl-disks">${vols.join('')}${drives.join('')}</ul>${notes(issues)}</section>`;
+      <div class="dials">
+        ${dial('Processor', cpu, cpu == null ? '–' : `${Math.round(cpu)}%`)}
+        ${dial('Memory', mem, mem == null ? '–' : `${Math.round(mem)}%`, '', level(mem, 85, 95))}
+        ${full != null ? dial('Storage', full, `${Math.round(full)}%`, '', level(full, 85, 95)) : ''}
+        ${dial('Temperature', t, t == null ? '–' : `${Math.round(t)}°`, '', level(t, c.warm, c.hot))}
+      </div>${notes(issues)}
+      ${drives.length ? `<ul class="bays">${drives.join('')}</ul>` : ''}${HD.card.facts(vols)}</section>`;
   }
 
   // The NAS's own entities, and every update entity Home Assistant has (known by the time

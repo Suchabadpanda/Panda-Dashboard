@@ -184,40 +184,31 @@ window.HD = window.HD || {};
     if (!enabled()) return '';
     const c = cfg();
     const pct = S().num(c.progress);
-    const lock = avail(c.childLock) ? (S().state(c.childLock) === 'on' ? 'On' : 'Off') : '–';
-    const remote = avail(c.remote) ? (S().state(c.remote) === 'on' ? 'On' : 'Off') : '–';
     const canAct = online() && remoteOn();
     const canSet = canAct && !busy();
     const why = !online() ? 'It’s switched off. Turn it on and press Smart Control on the machine to use it from here.'
       : !remoteOn() ? 'Press Smart Control on the washing machine to control it from here.'
       : !busy() ? 'Start runs the programme set on the dial.' : '';
     const head = !online() ? 'Off' : running() ? 'Running' : paused() ? 'Paused' : job() === 'finish' ? 'Finished' : 'On';
-    const ltxt = lastText();
-    return `
-      <section class="panel washer-panel">
-        <header><h2>${esc(c.name)}</h2><p>${esc(head)}</p></header>
-        <div class="dw-main">
-          <span class="dw-icon wm-icon ${running() ? 'running' : ''}">${icon('washer')}</span>
-          <div>
-            <p class="dw-state">${esc(summary())}</p>
-            ${busy() && pct != null ? `<div class="soc-bar dw-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div><p class="sub">${Math.round(pct)}% done</p>` : ''}
-          </div>
-        </div>
-        <dl class="kv dw-kv">
-          ${online() ? `<div><dt>Finishes</dt><dd>${finishText() || '–'}</dd></div>
-          <div><dt>Smart control</dt><dd>${remote}</dd></div>
-          <div><dt>Child lock</dt><dd>${lock}</dd></div>` : ''}
-          <div class="wide"><dt>Last wash</dt><dd>${esc(ltxt || (last && !last.end ? 'Running now' : '–'))}</dd></div>
-        </dl>
-        ${online() ? settingsHtml(canSet) : ''}
-        ${online() ? `<div class="dw-actions">
-          ${running() ? `<button class="btn ghost" data-wm="pause" ${canAct ? '' : 'disabled'}>Pause</button>`
-            : paused() ? `<button class="btn primary" data-wm="run" ${canAct ? '' : 'disabled'}>Resume</button>`
-            : `<button class="btn primary" data-wm="run" ${canAct ? '' : 'disabled'}>Start</button>`}
-          ${busy() ? `<button class="btn ghost" data-wm="stop" ${canAct ? '' : 'disabled'}>${icon('power')}Stop</button>` : ''}
-        </div>` : ''}
-        ${why ? `<p class="sub dw-why">${esc(why)}</p>` : ''}
-      </section>`;
+    const fin = finishTs(); const togo = busy() && fin && fin > nowTs() ? HD.card.left(fin - nowTs()) : '';
+    const isOn = (id) => avail(id) && S().state(id) === 'on';
+    const big = !online() ? (justFinished() ? 'Finished' : 'Switched off') : running() ? (togo ? `${togo} left` : phase() || 'Washing') : paused() ? 'Paused' : job() === 'finish' ? 'Finished' : 'Ready';
+    const sub = !online() && justFinished() ? `At ${HD.u.time(last.end)}, ready to unload`
+      : busy() ? [running() && togo ? phase() || 'Washing' : phase(), finishText() ? `done at ${finishText()}` : ''].filter(Boolean).join(', ') : '';
+    const chosen = [avail(c.temperature) ? tempName(S().state(c.temperature)) : '', avail(c.spin) ? (/^\d+$/.test(S().state(c.spin)) ? `${S().state(c.spin)} rpm` : spinName(S().state(c.spin))) : ''].filter(Boolean).join(', ');
+    return HD.card.appliance({
+      cls: 'washer-panel', name: c.name, tone: HD.appliances.toneOf('washer', 'var(--c5)'), ic: 'washer', icCls: 'wm-icon', busy: busy(), turning: running(), pct, head,
+      headCls: head === 'Finished' || (!online() && justFinished()) ? 'good' : paused() ? 'mid' : '', big, sub,
+      facts: [lastText() ? ['clock', `Last wash ${lastText().replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}`] : null,
+        online() && avail(c.remote) ? [isOn(c.remote) ? 'check' : 'alert', `Smart Control ${isOn(c.remote) ? 'on' : 'off'}`, isOn(c.remote) ? 'ok' : 'low'] : null,
+        online() && isOn(c.childLock) ? ['lock', 'Child lock on'] : null],
+      fold: online() ? HD.card.fold('washer', `<b>${esc(chosen || 'Settings')}</b>`, settingsHtml(canSet)) : '',
+      actions: !online() ? '' : `${running() ? `<button class="btn ghost" data-wm="pause" ${canAct ? '' : 'disabled'}>Pause</button>`
+        : paused() ? `<button class="btn primary" data-wm="run" ${canAct ? '' : 'disabled'}>Resume</button>`
+        : `<button class="btn primary" data-wm="run" ${canAct ? '' : 'disabled'}>Start</button>`}
+        ${busy() ? `<button class="btn ghost" data-wm="stop" ${canAct ? '' : 'disabled'}>${icon('power')}Stop</button>` : ''}`,
+      why,
+    });
   }
 
   function alerts() {
