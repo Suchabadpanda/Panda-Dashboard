@@ -124,12 +124,13 @@ output (`energy.inverterPower`; without it, found from `energy.batteryPower`'s n
 itself gives up 0.1–0.25 kW more, which the inverter uses. The battery card's times and the Power
 today chart use the battery's own figure (`energy.batteryPower`).
 
-Home's **Battery** card gives one short verdict, in colour:
+Home's **Battery** card only adds a line when there's something to say:
 
-- **Lasts to 00:00** (green): there's enough to reach the next off-peak period, with what will be
-  left beside it. On the bar, the solid part is what will be left and the moving part goes before then.
-- **Empty at 21:37** (amber): it runs out before off-peak.
+- **Empty at 21:37** (amber): it runs out before the next off-peak period.
 - **Full at 04:22**: while it charges.
+
+No line while discharging means it lasts to off-peak, or it's off-peak now. On the bar, the solid part is what will be
+left by then and the moving part goes before it; hover over the card for the figures.
 
 Extra cheap slots from the schedule sensor count as off-peak. It goes by the power being used right
 now, so it moves as things are switched on and off; **Battery plan** on Energy uses the house's usual

@@ -678,21 +678,21 @@ HD.views = HD.views || {};
     const rate = out ? HD.data.batteryOut() ?? -bat : bat;
     const kWh = soc == null ? null : (soc / 100) * cap;
     const at = (hours) => HD.u.time(now + hours * 3600e3);
-    let cls = ''; let ic = 'clock'; let say = 'Idle'; let side = ''; let keep = soc ?? 0; const tip = [];
+    // say: only what needs saying. Lasting to off-peak, full and idle go without: the bar and figures show them
+    let cls = ''; let ic = 'clock'; let say = ''; let side = ''; let keep = soc ?? 0; const tip = [];
     if (soc == null) say = 'No reading';
     else if (out && soc <= 0) { cls = 'short'; ic = 'alert'; say = 'Empty'; } else if (out) {
       const hours = kWh / -bat; const cheap = HD.tariff.nextOffPeak(now);
       const until = cheap == null ? null : (cheap - now) / 3600e3;
       tip.push(`Empty in about ${dur(hours * 60)} at this rate`);
       if (until != null && hours >= until) {
-        keep = soc * (1 - until / hours); cls = 'ok'; ic = 'check';
-        say = `Lasts to ${HD.u.time(cheap)}`; side = `${Math.round(keep)}% left`;
+        keep = soc * (1 - until / hours); cls = 'ok';
         tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${Math.round(keep)}% left`);
       } else {
-        keep = 0; say = hours < 24 ? `Empty at ${at(hours)}` : 'Over a day left';
+        keep = 0; say = hours < 24 && !HD.tariff.isOffPeak(now) ? `Empty at ${at(hours)}` : '';
         if (until != null) { cls = 'short'; ic = 'alert'; side = `Off-peak ${HD.u.time(cheap)}`; tip.push(`That's before off-peak at ${HD.u.time(cheap)}`); }
       }
-    } else if (full) { cls = 'ok'; ic = 'check'; say = 'Full'; } else if (into) {
+    } else if (full) cls = 'ok'; else if (into) {
       const hours = (((100 - soc) / 100) * cap) / bat;
       cls = 'ok'; ic = 'bolt'; say = hours < 24 ? `Full at ${at(hours)}` : 'Over a day to full';
       tip.push(`Full in about ${dur(hours * 60)} at this rate`);
@@ -707,7 +707,7 @@ HD.views = HD.views || {};
           <p class="bat-kwh">${kWh == null ? '' : `${kWh.toFixed(1)} kWh`}</p>
         </div>
         <div class="bat-bar" role="meter" aria-label="Battery charge" aria-valuenow="${Math.round(soc ?? 0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(soc ?? 0).toFixed(1)}%"></i><b style="width:${Math.min(keep, soc ?? 0).toFixed(1)}%"></b></div>
-        <p class="bat-say">${icon(ic)}<strong>${say}</strong><span>${side}</span></p>
+        ${say ? `<p class="bat-say">${icon(ic)}<strong>${say}</strong><span>${side}</span></p>` : ''}
       </section>`;
   }
 
