@@ -137,7 +137,7 @@ HD.views = HD.views || {};
       if (kind === 'stairs') fill = `url(#hatch${idx})`;
       else if (kind === 'store') fill = 'var(--panel)';
       else if (kind === 'wet') fill = 'color-mix(in oklab, var(--cool) 10%, var(--room))';
-      if (d && mode === 'temp' && d.t != null) fill = tempFill(d.t);
+      if (d && mode === 'temp' && d.t != null) { fill = tempFill(d.t); cls += ' tinted'; }
       if (d && mode === 'live' && d.lit) { fill = `url(#glow${idx})`; cls += ' lit'; }
       if (d && d.here && mode === 'live') cls += ' here';
       const seg = vac ? HD.vacuum.segmentFor(r.id) : null;
@@ -166,7 +166,13 @@ HD.views = HD.views || {};
         const tfs = Math.min(want, (vc.w - fs * 0.8) / (temp(d.t).length * 0.56));
         const narrow = vc.w < fs * 6;
         const withHum = mode === 'temp' && d.h != null;
-        const base = cy + tfs * 0.36 - (withHum ? fs * 0.7 : 0);
+        let base = cy + tfs * 0.36 - (withHum ? fs * 0.7 : 0);
+        // Not over the AC / TV buttons: below them when they'd touch and the room is tall enough
+        const n = mode === 'live' && !small ? [d.ac, d.tv].filter(Boolean).length : 0;
+        if (n && a.x + fs * (3 * n) > cx - temp(d.t).length * tfs * 0.28) {
+          const clear = a.y + fs * 2.2 + tfs * 1.05;
+          if (base < clear && clear + fs * 0.4 < vc.y + vc.h / 2) base = clear;
+        }
         big = `<text class="rt" x="${cx}" y="${base}" text-anchor="middle" font-size="${tfs}">${temp(d.t)}</text>`;
         if (withHum) big += `<text class="rh" x="${cx}" y="${base + fs * 1.5}" text-anchor="middle" font-size="${fs * 0.8}">${pct(d.h)}${narrow ? '' : ' humidity'}</text>`;
       }

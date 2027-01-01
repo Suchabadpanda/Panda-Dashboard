@@ -25,15 +25,6 @@ window.HD = window.HD || {};
   const { esc, temp, pct, icon } = HD.u;
   const cfg = () => (HD.config.garage && HD.config.garage.temp ? { name: 'Garage', frostBelow: 3, dampAbove: false, ...HD.config.garage } : null);
 
-  // Tint: cool from 12° down to 2° and below (an unheated garage is never "on target"), warm above 26°
-  function tint(t) {
-    if (t == null) return '';
-    const cold = Math.max(0, Math.min(1, (12 - t) / 10));
-    const hot = Math.max(0, Math.min(1, (t - 26) / 6));
-    if (!cold && !hot) return '';
-    return `--tint: color-mix(in oklab, var(${cold ? '--cool' : '--warm'}) ${Math.round((cold || hot) * 45)}%, var(--room));`;
-  }
-
   // Last 24 h (statistics, ending at the live reading) as a small line, plus its low/high
   function history(c, now) {
     const pts = ((HD.data && HD.data.temps && HD.data.temps[c.temp]) || []).slice();
@@ -58,7 +49,7 @@ window.HD = window.HD || {};
     const frost = c.frostBelow !== false && t != null && t <= c.frostBelow;
     const hist = history(c, t);
     const tip = hist ? `${c.name}: ${temp(t)}${h != null ? `, ${pct(h)} humidity` : ''} · last 24 h ${hist.lo.toFixed(1)}° to ${hist.hi.toFixed(1)}°` : c.name;
-    return `<div class="garage ${frost ? 'frost' : ''}" style="${tint(t)}" role="button" tabindex="0" data-garage aria-haspopup="dialog" aria-label="${esc(c.name)}: show temperature history" title="${esc(tip)} · tap for history">
+    return `<div class="garage ${frost ? 'frost' : ''}" role="button" tabindex="0" data-garage aria-haspopup="dialog" aria-label="${esc(c.name)}: show temperature history" title="${esc(tip)} · tap for history">
       <div class="garage-roof" aria-hidden="true"></div>
       <div class="garage-body">
         <header><h4>${esc(c.name)}</h4>${frost ? `<span class="frost-mark" title="Near freezing">${icon('snow')}</span>` : ''}</header>

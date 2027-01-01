@@ -23,23 +23,29 @@ HD.views = HD.views || {};
     const ts = list.map((r) => r.t);
     const spread = Math.max(...ts) - Math.min(...ts);
     const avg = ts.reduce((a, b) => a + b, 0) / ts.length;
-    const lo = Math.min(target - 3, ...ts); const hi = Math.max(target + 3, ...ts);
-    const x = (v) => ((v - lo) / (hi - lo)) * 100;
-    const verdict = spread <= 1.5 ? 'Well balanced' : spread <= 2.5 ? 'A little uneven' : 'Uneven';
-    const warm = list.reduce((a, r) => (r.t > a.t ? r : a)); const cool = list.reduce((a, r) => (r.t < a.t ? r : a));
+    const [verdict, cls] = spread <= 1.5 ? ['Well balanced', ''] : spread <= 2.5 ? ['A little uneven', 'mid'] : ['Uneven', 'bad'];
+    list.sort((a, b) => b.t - a.t);
+    const warm = list[0]; const cool = list[list.length - 1];
+    // Each room's bar grows from the target in the middle: left when cooler, right when warmer.
+    // The ends are 3° away, further when a room is
+    const reach = Math.max(3, ...ts.map((t) => Math.abs(t - target)));
+    const row = (r) => {
+      const d = r.t - target; const side = d < 0 ? 'cool' : 'warm'; const w = (Math.abs(d) / reach) * 50;
+      return `<li><span class="floor-chip">${esc(r.floor)}</span><span class="name">${esc(r.name)}</span>
+        <span class="off-target ${side}" role="img" aria-label="${Math.abs(d).toFixed(1)}° ${d < 0 ? 'below' : 'above'} target"><i style="width:${w.toFixed(1)}%"></i></span>
+        <span class="t ${side}">${temp(r.t)}</span><span class="h">${icon('drop')}${pct(r.h)}</span></li>`;
+    };
     return `
-      <p class="headline">${esc(warm.name)} is ${(warm.t - cool.t).toFixed(1)}° warmer than ${esc(cool.name)}.</p>
       <div class="balance-head">
-        <p class="big">${spread.toFixed(1)}°<small> spread</small></p>
-        <p><strong>${verdict}.</strong> Warmest to coolest room right now; aim for 1–1.5°. House average ${temp(avg)} against a ${target}° target.</p>
-      </div>
-      <div class="balance-scale" role="img" aria-label="Rooms placed on a temperature scale">
-        <span class="target" style="left:${x(target)}%"><em>${target}°</em></span>
-        ${list.sort((a, b) => a.t - b.t).map((r) => `<span class="pin ${r.t < target ? 'cool' : 'warm'}" style="left:${x(r.t)}%" title="${esc(r.name)} ${temp(r.t)}"></span>`).join('')}
+        <p class="big">${spread.toFixed(1)}°</p>
+        <div><span class="hl-pill ${cls}">${verdict}</span>
+          <p>between ${esc(warm.name)} and ${esc(cool.name)}. Aim for 1–1.5°.</p></div>
       </div>
       <ol class="room-list">
-        ${list.sort((a, b) => b.t - a.t).map((r) => `<li><span class="floor-chip">${r.floor}</span><span class="name">${esc(r.name)}</span><span class="t ${r.t < target ? 'cool' : 'warm'}">${temp(r.t)}</span><span class="h">${icon('drop')}${pct(r.h)}</span></li>`).join('')}
-      </ol>`;
+        <li class="axis" aria-hidden="true"><span></span><span></span><span><em>${target}°</em></span></li>
+        ${list.map(row).join('')}
+      </ol>
+      <p class="balance-avg"><span>House average <b>${temp(avg)}</b></span><span>Target <b>${target}°</b></span></p>`;
   }
 
   // Each line ends at the room's live reading (the statistics lag 5–10 minutes)
@@ -56,7 +62,7 @@ HD.views = HD.views || {};
     const list = rooms().filter((r) => r.temp && d[r.temp]);
     HD.chart.line(document.getElementById('chart-temps'), {
       label: 'Room temperatures, last 24 hours', height: 260, fill: true, band: [HD.config.comfortTarget - bandWidth(), HD.config.comfortTarget + bandWidth()],
-      format: (v, tick) => (tick ? `${v}°` : `${v.toFixed(1)}°C`), xTicks: 6,
+      format: (v, tick) => (tick ? `${v}°` : `${v.toFixed(1)}°C`), xHours: 4,
       series: list.map((r, i) => ({ name: r.name, short: r.name.replace("'s room", ''), points: withLive(r.temp, d[r.temp]), color: ROOM_COLORS[i] })),
     });
   }
@@ -110,7 +116,7 @@ HD.views = HD.views || {};
       HD.u.setHTML(document.getElementById('plan-head'), planHeader());
       // The Dreame map <img> is kept so it only reloads when the map changes
       HD.u.setHTML(document.getElementById('climate-plan'), HD.plan.html(planMode), '.vac-map img');
-      HD.u.setHTML(document.getElementById('ac'), HD.ac.html());
+      const ac = document.getElementById('ac'); if (HD.u.setHTML(ac, HD.ac.html())) HD.u.keepMoving(ac);
       const damp = document.getElementById('damp'); if (damp) HD.u.setHTML(damp, HD.damp.html());
       // Follow live readings, at most once a minute (several sensors report every few seconds)
       if (Date.now() - drawnAt > 60e3 && liveKey() !== drawnKey) drawCharts();

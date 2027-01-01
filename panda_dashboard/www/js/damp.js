@@ -104,6 +104,13 @@ window.HD = window.HD || {};
 
   const LEVEL = { risk: 'Damp risk', watch: 'Keep an eye', dry: 'Dry', ok: 'Fine' };
 
+  // A water drop filled to the room's humidity
+  const DROP = 'M20 3 C20 3 5 20 5 30.5 A15 15 0 0 0 35 30.5 C35 20 20 3 20 3 Z';
+  const drop = (rh) => {
+    const y = 45.5 - (Math.max(0, Math.min(100, rh)) / 100) * 42.5;
+    return `<svg class="damp-drop" viewBox="0 0 40 48" aria-hidden="true"><path class="shell" d="${DROP}"/><path class="water" d="${DROP}" style="clip-path:inset(${((y / 48) * 100).toFixed(1)}% 0 0 0)"/><path class="rim" d="${DROP}"/></svg>`;
+  };
+
   function html() {
     const { esc, temp, icon } = HD.u;
     const c = cfg(); if (!c) return '';
@@ -124,21 +131,22 @@ window.HD = window.HD || {};
       : '';
     const scale = (v) => Math.max(0, Math.min(100, ((v - 40) / 60) * 100));   // bar runs 40–100%
     const tip = `Estimated humidity against the coldest parts of the outside walls (surface factor ${c.f}). Mould needs about ${c.risk}% there for hours at a time.`;
+    const outside = out.t != null ? `Outside ${temp(out.t)}${out.rh != null ? `, ${Math.round(out.rh)}% humidity` : ''}${out.dew != null ? `, dew point ${temp(out.dew)}` : ''}` : 'No outside temperature, so cold corners are shown at room temperature';
     return `
       <p class="headline">${esc(headline)}</p>
-      ${airing ? `<p class="sub damp-air">${icon('fan')}${esc(airing)}</p>` : ''}
-      <div class="damp-table" role="table" aria-label="Damp by room">
-        <div class="damp-row head" role="row"><span role="columnheader">Room</span><span role="columnheader">Humidity</span><span role="columnheader">Dew point</span>
-          <span role="columnheader" title="${esc(tip)}" class="damp-tip">Cold corners</span><span role="columnheader" title="Hours with the room at ${c.high}% or more, last 7 days">7 days ≥ ${c.high}%</span></div>
-        ${list.map((r) => `<div class="damp-row ${r.level}" role="row">
-          <span class="damp-name" role="cell"><span class="floor-chip">${esc(r.floor || '')}</span>${esc(r.name)}</span>
-          <span role="cell">${Math.round(r.rh)}%<small> at ${temp(r.t)}</small></span>
-          <span role="cell">${temp(r.dew)}</span>
-          <span role="cell" class="damp-corner" title="${esc(tip)}">${r.corner != null ? `<span class="damp-bar"><i style="width:${scale(r.corner)}%"></i><b style="left:${scale(c.watch)}%"></b><b style="left:${scale(c.risk)}%"></b></span><em>${Math.round(r.corner)}%</em><span class="damp-level">${LEVEL[r.level]}</span>` : '–'}</span>
-          <span role="cell">${r.hoursHigh == null ? '…' : r.hoursHigh ? `${r.hoursHigh} h` : 'none'}<small class="damp-wk"> at ${c.high}%+ this week</small></span>
-        </div>`).join('')}
-      </div>
-      <p class="sub damp-foot">${out.t != null ? `Outside ${temp(out.t)}${out.rh != null ? `, ${Math.round(out.rh)}%` : ''}${out.dew != null ? `, dew point ${temp(out.dew)}` : ''}` : 'No outside temperature, so cold corners are shown at room temperature'}</p>`;
+      ${airing ? `<p class="damp-air">${icon('fan')}${esc(airing)}</p>` : ''}
+      <ul class="damp-tiles">${list.map((r) => `<li class="damp-tile ${r.level}">
+          <header><b>${esc(r.name)}</b><span class="floor-chip">${esc(r.floor || '')}</span></header>
+          <div class="damp-now">${drop(r.rh)}<p><strong>${Math.round(r.rh)}%</strong><span>at ${temp(r.t)}</span></p></div>
+          ${r.corner != null ? `<div class="damp-corner" title="${esc(tip)}">
+            <p><span>Cold corners</span><em>${Math.round(r.corner)}%</em></p>
+            <span class="damp-bar"><i style="width:${scale(r.corner)}%"></i><b style="left:${scale(c.watch)}%"></b><b style="left:${scale(c.risk)}%"></b></span>
+          </div>` : ''}
+          <p class="damp-level">${LEVEL[r.level]}</p>
+          <dl><div><dt>Dew point</dt><dd>${temp(r.dew)}</dd></div>
+            <div title="Hours with the room at ${c.high}% or more, last 7 days"><dt>Over ${c.high}%</dt><dd>${r.hoursHigh == null ? '…' : r.hoursHigh ? `${r.hoursHigh} h this week` : 'Not this week'}</dd></div></dl>
+        </li>`).join('')}</ul>
+      <p class="damp-foot">${esc(outside)}</p>`;
   }
 
   function alerts() {

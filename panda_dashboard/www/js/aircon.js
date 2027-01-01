@@ -26,6 +26,7 @@ window.HD = window.HD || {};
   const esc = (s) => HD.u.esc(s);
   const ORDER = ['off', 'cool', 'heat', 'heat_cool', 'auto', 'dry', 'fan_only'];
   const MODE_TEXT = { off: 'Off', cool: 'Cool', heat: 'Heat', heat_cool: 'Heat/cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan' };
+  const MODE_ICON = { off: 'power', cool: 'snow', heat: 'flame', heat_cool: 'thermo', auto: 'refresh', dry: 'drop', fan_only: 'fan' };
   const ACTION_TEXT = { cooling: 'cooling', heating: 'heating', drying: 'drying', fan: 'fan running', idle: 'idle', defrosting: 'defrosting', preheating: 'warming up' };
   const WORDS = { fan_only: 'Fan', mid: 'Medium', middle: 'Medium', med: 'Medium', medium_low: 'Med-low', medium_high: 'Med-high',
     silent: 'Quiet', mute: 'Quiet', full: 'Max', strong: 'Strong', on: 'On', off: 'Off', both: 'Both',
@@ -150,6 +151,19 @@ window.HD = window.HD || {};
       ${isOpen ? `<div class="ac-more">${body}</div>` : ''}`;
   }
 
+  // The stepper's dial: the range the target can take, filled up to the target, with a dot where
+  // the room is now. A 240° arc, as on a wall thermostat
+  function dial(t, room, lo, hi) {
+    const R = 52; const pos = (v) => Math.max(0, Math.min(1, (v - lo) / (hi - lo || 1)));
+    const at = (p) => { const a = ((150 + p * 240) * Math.PI) / 180; return [(64 + R * Math.cos(a)).toFixed(1), (60 + R * Math.sin(a)).toFixed(1)]; };
+    const [x0, y0] = at(0); const [x1, y1] = at(1);
+    const arc = `M${x0} ${y0} A${R} ${R} 0 1 1 ${x1} ${y1}`;
+    const dot = room == null ? null : at(pos(room));
+    return `<svg class="ac-dial" viewBox="0 0 128 96" aria-hidden="true"><path class="track" d="${arc}"/>
+      ${t != null && pos(t) > 0 ? `<path class="fill" d="${arc}" pathLength="100" stroke-dasharray="${(pos(t) * 100).toFixed(1)} 200"/>` : ''}
+      ${dot ? `<circle class="room-dot" cx="${dot[0]}" cy="${dot[1]}" r="6"/>` : ''}</svg>`;
+  }
+
   function cardHtml(u) {
     const a = (k) => S().attr(u.id, k);
     const st = S().state(u.id); const avail = S().available(u.id);
@@ -165,17 +179,19 @@ window.HD = window.HD || {};
     // The stepper is there whenever the unit takes a temperature; it's dimmed while off
     const showStep = a('temperature') !== undefined || pending[u.id] != null || !!fol;
     const canStep = avail && t != null && (st !== 'off' || !!fol);   // a room target can be set ahead
-    return `<li class="${st !== 'off' && avail ? `running ${esc(st)}` : ''}">
-      <div class="ac-head"><span class="name">${esc(u.name)}</span><span class="state">${esc(stateText)}</span></div>
+    const now = status(u.id);
+    const gap = roomT != null && t != null && st !== 'off' && avail ? roomT - t : null;
+    return `<li class="${now ? `running ${now.kind}` : ''}">
+      <div class="ac-head">${badge(u.id) || `<span class="ac-badge" aria-hidden="true">${HD.u.icon('fan')}</span>`}<span class="name">${esc(u.name)}</span><span class="state">${esc(stateText)}</span></div>
       <div class="ac-main">
         ${showStep ? `<div class="ac-step" role="group" aria-label="${esc(u.name)} temperature">
           <button data-ac="${u.id}" data-ac-temp="-1" aria-label="Cooler" ${canStep && t > lo ? '' : 'disabled'}>−</button>
-          <b class="${pending[u.id] != null ? 'pending' : ''}">${fmtT(t, stp)}<small>°</small></b>
+          <div class="ac-target">${dial(t == null ? null : Number(t), roomT == null ? null : Number(roomT), lo, hi)}<b class="${pending[u.id] != null ? 'pending' : ''}">${fmtT(t, stp)}°</b><small>Target</small></div>
           <button data-ac="${u.id}" data-ac-temp="1" aria-label="Warmer" ${canStep && t < hi ? '' : 'disabled'}>+</button></div>` : ''}
-        ${roomT != null ? `<p class="ac-room"><small>Room</small>${fmtT(roomT, 0.1)}°</p>` : ''}
+        ${roomT != null ? `<p class="ac-room"><small><i></i>Room</small>${fmtT(roomT, 0.1)}°${gap == null ? '' : `<small>${Math.abs(gap) < 0.05 ? 'At target' : `${Math.abs(gap).toFixed(1)}° ${gap > 0 ? 'above' : 'below'} target`}</small>`}</p>` : ''}
       </div>
       ${fol ? `<p class="ac-follow">Room target · ${st === 'off' || !avail ? 'kept by the room sensor when on' : `AC set to ${a('temperature') ?? '–'}° to get there`}</p>` : ''}
-      <div class="seg" role="group" aria-label="${esc(u.name)} mode">${modes.map((m) => `<button data-hvac="${u.id}" data-mode="${m}" class="${st === m ? 'on' : ''}" ${avail ? '' : 'disabled'}>${esc(MODE_TEXT[m] || label(m))}</button>`).join('')}</div>
+      <div class="seg ac-modes" role="group" aria-label="${esc(u.name)} mode">${modes.map((m) => `<button data-hvac="${u.id}" data-mode="${m}" class="m-${m} ${st === m ? 'on' : ''}" ${avail ? '' : 'disabled'}>${HD.u.icon(MODE_ICON[m])}${esc(MODE_TEXT[m] || label(m))}</button>`).join('')}</div>
       ${moreHtml(u, avail)}
     </li>`;
   }
