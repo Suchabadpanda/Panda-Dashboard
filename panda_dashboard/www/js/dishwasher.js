@@ -181,16 +181,16 @@ window.HD = window.HD || {};
     if (!enabled()) return [];
     const c = cfg(); const s = st(); const out = [];
     const name = c.name || 'Dishwasher';
-    if (s === 'finished' && S().state(c.door) !== 'open') out.push(['dish', `${name} finished${time(c.finish) ? ` at ${time(c.finish)}` : ''}: ready to unload`, 'info']);
-    if (s === 'actionrequired') out.push(['alert', `${name} needs attention`, 'warning']);
-    if (s === 'error') out.push(['alert', `${name} reports an error`, 'critical']);
+    if (s === 'finished' && S().state(c.door) !== 'open') out.push(['dish', `${name} finished${time(c.finish) ? ` at ${time(c.finish)}` : ''}: ready to unload`, 'info', 'Unload', name]);
+    if (s === 'actionrequired') out.push(['alert', `${name} needs attention`, 'warning', 'Needs attention', name]);
+    if (s === 'error') out.push(['alert', `${name} reports an error`, 'critical', 'Error', name]);
     const sup = supplies();
-    if (sup.salt === 'empty') out.push(['dish', `${name} is out of salt: refill before the next wash`, 'warning']);
-    else if (sup.salt === 'low') out.push(['dish', `${name}: salt is running low`, 'info']);
-    if (sup.rinse === 'empty') out.push(['dish', `${name} is out of rinse aid`, 'warning']);
-    else if (sup.rinse === 'low') out.push(['dish', `${name}: rinse aid is running low`, 'info']);
-    if (sup.filter === 'due') out.push(['dish', `${name}: time to clean the filter`, 'info']);
-    if (sup.care === 'due') out.push(['dish', `${name}: machine care programme is due`, 'info']);
+    if (sup.salt === 'empty') out.push(['dish', `${name} is out of salt: refill before the next wash`, 'warning', 'Out of salt', name]);
+    else if (sup.salt === 'low') out.push(['dish', `${name}: salt is running low`, 'info', 'Salt low', name]);
+    if (sup.rinse === 'empty') out.push(['dish', `${name} is out of rinse aid`, 'warning', 'Out of rinse aid', name]);
+    else if (sup.rinse === 'low') out.push(['dish', `${name}: rinse aid is running low`, 'info', 'Rinse aid low', name]);
+    if (sup.filter === 'due') out.push(['dish', `${name}: time to clean the filter`, 'info', 'Clean filter', name]);
+    if (sup.care === 'due') out.push(['dish', `${name}: machine care programme is due`, 'info', 'Machine care', name]);
     return out;
   }
 

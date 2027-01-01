@@ -287,11 +287,13 @@ button { font: inherit; color: inherit; }
 .roof strong { font: 600 24px/1 var(--font-num); }
 .roof.generating .roof-solar strong { color: var(--s-solar); }
 .roof-solar > span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.roof-solar .est::before { content: ' · '; white-space: pre; }
 .roof-solar .pv-bar { height: 5px; margin: 5px auto 0; width: 150px; max-width: 100%; border-radius: 3px; background: color-mix(in oklab, var(--line) 80%, transparent); overflow: hidden; }
 .pv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--s-solar); }
-.roof .house-load { font-size: 13px; color: var(--muted); white-space: nowrap; }
-.roof .house-load strong { font-size: 16px; color: var(--ink); }
+.roof .house-load { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.roof .house-load strong { font: 600 18px/1.2 var(--font-num); color: var(--ink); }
+.roof-solar strong .ic { width: 20px; height: 20px; margin-right: 6px; vertical-align: -2px; color: var(--muted); }
+.roof.generating .roof-solar strong .ic { color: var(--s-solar); animation: sun-turn 24s linear infinite; }
+@keyframes sun-turn { to { transform: rotate(360deg); } }
 .roof .f-solar { position: absolute; bottom: 2px; left: 50%; margin-left: -1.5px; }
 /* Whole-house buttons at the foot of the roof */
 .house-btns { position: absolute !important; bottom: 11px; display: flex; gap: 6px; }
@@ -308,7 +310,6 @@ button { font: inherit; color: inherit; }
   .roof { --roof: 244px; }
   .roof .panels { width: min(96px, 25cqw); grid-template-columns: repeat(4, 1fr); } .roof .panels i:nth-child(n+9) { display: none; }
   .house-btns.left { left: 13%; } .house-btns.right { right: 13%; }
-  .roof-solar .est { display: block; } .roof-solar .est::before { content: none; }
 }
 
 @container house (max-width: 480px) { .house .room-temp small { display: block; margin-left: 0; font-size: 12px; } }
@@ -381,30 +382,48 @@ button { font: inherit; color: inherit; }
 .now-block .big { font: 600 34px/1.1 var(--font-num); }
 .now-block .big small { font-size: 15px; font-weight: 500; color: var(--muted); }
 .now-block p { color: var(--muted); font-size: 14px; }
-.cop-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 2px; }
-.cop-main span { display: block; font-size: 13px; color: var(--muted); }
-.cop-main b { display: block; font: 600 34px/1.1 var(--font-num); color: var(--ink); }
-.now-block p.cop-heat { margin-top: 8px; }
-.now-block p.cop-upd { margin: 8px 0 0; font-size: 11px; color: var(--muted); text-align: right; }
+/* Heat pump COP: heating and hot water big, the scale, then today, yesterday and the month.
+   Arrows: how far from expected */
+.cop-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.cop-main > div { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.cop-main .cop-exp { margin-left: 0; }
+.cop-main > div > .ic { width: 24px; height: 24px; }
+.cop-main .heat > .ic { color: var(--warm); } .cop-main .water > .ic { color: #4aa8e8; }
+.cop-main b { font: 600 32px/1.1 var(--font-num); color: var(--ink); }
+.cop-exp { display: inline-flex; align-items: center; margin-left: 5px; font: 600 12px/1 var(--font-num); color: var(--good); }
+.cop-exp.down { color: color-mix(in oklab, var(--warning) 62%, var(--ink)); }
+.cop-exp .ic { width: 12px; height: 12px; stroke-width: 2.6; transform: rotate(90deg); } .cop-exp.up .ic { transform: rotate(-90deg); }
+.cop-stale { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--warning); font-size: 12px; } .cop-stale .ic { width: 13px; height: 13px; }
+.now-block p.cop-heat { display: flex; align-items: center; gap: 6px; margin-top: 10px; font: 500 15px/1 var(--font-num); }
+.cop-heat b { color: var(--ink); font-weight: 600; } .cop-heat .ic { width: 16px; height: 16px; } .cop-heat .ic.hot { color: var(--warm); }
 .slots h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.slot-rate { font: 600 12px/1 var(--font-num); color: var(--good, #4fae7d); }
-.slot-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
-.slot-list li { display: grid; grid-template-columns: 4.6em 1fr auto; align-items: baseline; column-gap: 8px; padding: 5px 8px; border-radius: 8px; }
+.slots h2:last-child { margin: 0; }
+.slot-rate { font: 600 13px/1 var(--font-num); color: var(--good, #4fae7d); } .slot-rate small { margin-right: 10px; font: 400 13px/1 var(--font); color: var(--muted); }
+/* The hours ahead: slots solid, the usual cheap hours faint, a line at midnight */
+.slot-strip { position: relative; height: 12px; margin: 8px 0; border-radius: 6px; background: var(--room); overflow: hidden; }
+.slot-strip i { position: absolute; top: 0; bottom: 0; }
+.slot-strip .usual { background: color-mix(in oklab, var(--good) 26%, transparent); }
+.slot-strip .slot { min-width: 4px; border-radius: 3px; background: var(--good); }
+.slot-strip .slot.on { animation: slot-on 2s ease-in-out infinite; }
+@keyframes slot-on { 50% { opacity: .55; } }
+.slot-strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--muted); }
+.slot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.slot-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; white-space: nowrap; }
 .slot-list li.on { background: color-mix(in srgb, var(--good, #4fae7d) 16%, transparent); }
 .slot-list li.on .slot-day { color: var(--good, #4fae7d); font-weight: 600; }
-.slot-day { font-size: 12px; color: var(--muted); }
-.slot-list b { font: 600 15px/1.3 var(--font-num); white-space: nowrap; }
-.slot-list small { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
-.slot-extra { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; color: var(--good, #4fae7d); border: 1px solid currentColor; justify-self: end; }
-.slot-none { font-size: 13px; color: var(--muted); margin: 2px 0 0; }
-.cop-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.slot-day { width: 62px; font-size: 13px; color: var(--muted); }
+.slot-list b { font: 600 16px/1.2 var(--font-num); }
+.slot-list small { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.slot-extra { display: inline-flex; color: var(--good, #4fae7d); } .slot-extra .ic { width: 14px; height: 14px; fill: currentColor; }
+.cop-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }   /* Energy's battery plan too */
 .cop-facts dt { font-size: 12px; color: var(--muted); }
 .cop-facts dd { margin: 0; font: 600 15px/1.3 var(--font-num); }
-.cop-exp { display: block; font: 400 11px/1.3 var(--font-num); color: var(--muted); }
-/* COP vs gas breakeven bar (Home, Heat pump COP card): breakeven from today's average import price,
-   faint line = day-rate breakeven. Today label above, Month below */
-.cop-gas { margin-top: 12px; padding-top: 22px; }
-.cop-bar { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--room); margin-bottom: 18px; }
+.cop .cop-facts { padding-top: 0; border-top: 0; } .cop .cop-facts dd { font-size: 17px; white-space: nowrap; }
+/* The marks on the scale, beside the figures they stand for */
+.cop-facts :is(.mk-today, .mk-month) dt::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 2.5px solid var(--ink); border-radius: 50%; box-sizing: border-box; }
+.cop-facts .mk-month dt::before { border-color: var(--accent); }
+.cop-gas { margin-top: 14px; }
+.cop-bar { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--room); }
 .cop-bar > i { display: block; height: 100%; }
 .cop-bar > i:first-child { border-radius: 5px 0 0 5px; }
 .cop-bar .lose { background: var(--critical); opacity: .75; }
@@ -413,21 +432,13 @@ button { font: inherit; color: inherit; }
 .cop-line { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
 .cop-mark { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--panel); border: 3px solid var(--ink); box-sizing: border-box; }
 .cop-mark.month { border-color: var(--accent); }
-.cop-mark b { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 600 12px/1 var(--font-num); color: var(--ink); }
-.cop-mark.today b { bottom: 13px; }
-.cop-mark.month b { top: 13px; color: var(--accent); }
-.cop-mark.end b { left: auto; right: -4px; transform: none; }
-.cop-mark.start b { left: -4px; transform: none; }
 .now-block p.big { color: var(--ink); }
 .now-block .sub { font-size: 13px; color: var(--faint); margin-top: 6px; }
 .soc-bar { height: 8px; background: var(--room); border-radius: 4px; overflow: hidden; margin: 8px 0 6px; }
 .soc-bar i { display: block; height: 100%; background: var(--s-battery); border-radius: 4px; }
-.today dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 6px 0 10px; }
 .today dt { font-size: 13px; color: var(--muted); }
 .today dd { margin: 0; font: 600 20px/1.2 var(--font-num); }
 .today dd small { display: block; font: 500 13px/1.3 var(--font); color: var(--muted); }
-.today .net { color: var(--ink); }
-.today .net strong { font-family: var(--font-num); font-size: 18px; }
 .alerts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .alerts li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
 .alerts li.critical .ic { color: var(--critical); }
@@ -991,10 +1002,7 @@ thead th { color: var(--muted); font-weight: 500; }
 .door-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--room); }
 .door-thumb img, .door-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .door-thumb .no-pic, .door-pic .no-pic { display: grid; place-items: center; height: 100%; color: var(--faint); font-size: 12px; }
-.node.door > p.sub { min-height: 0; }
-.node.door p.sub.warn { color: var(--warning); }
 .node.door.ringing { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning), 0 0 22px -4px var(--warning); }
-.node.door.ringing .node-val { color: var(--warning); }
 
 .door-view { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--ink); padding: 16px; width: min(94vw, 860px); max-height: 92vh; overflow: auto; }
 .door-view::backdrop { background: rgb(0 0 0 / .6); }
@@ -1045,7 +1053,6 @@ thead th { color: var(--muted); font-weight: 500; }
 .tariff-edit input[type="number"] { width: 76px; }
 .tariff-edit input[type="date"] { width: 132px; }
 .row-del { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; width: 28px; height: 28px; cursor: pointer; }
-.net-tip { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .tariff-gas { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin-top: 10px; font-size: 13px; }
 .tariff-gas label { display: grid; gap: 4px; }
 .tariff-gas input { width: 9em; background: var(--room); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 6px; font: inherit; font-size: 13px; }
@@ -1459,9 +1466,31 @@ a.chip { text-decoration: none; }
 }
 .hp-lamp.on .ic { color: var(--lamp); }
 @keyframes lamp-pulse { 50% { box-shadow: 0 0 4px color-mix(in oklab, var(--lamp) 20%, transparent); } }
-.hp-note { min-height: 1em; }
-.node p.hp-press.low, .node p.hp-press.high { color: var(--warning); }
-.node p.hp-press.critical { color: var(--critical); font-weight: 600; }
+/* Side cards: a figure with an icon for its label */
+.fact { display: inline-flex; align-items: center; gap: 5px; min-height: 18px; font: 500 14px/1 var(--font-num); color: var(--muted); white-space: nowrap; }
+.node .fact .ic { width: 14px; height: 14px; stroke: var(--faint); }
+.fact.wide { grid-column: 1 / -1; }
+.fact.low, .fact.high { color: color-mix(in oklab, var(--warning) 62%, var(--ink)); } .fact.critical { color: var(--critical); font-weight: 600; }
+.node .fact:is(.low, .high, .critical) .ic { stroke: currentColor; }
+.hp-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 4px; margin-top: 9px; }
+.node .hp-mode { flex-wrap: nowrap; margin-top: 8px; }
+.node .hp-lamp { flex: 1; justify-content: center; padding: 4px 0; }
+.node .hp-lamp .name { display: none; }
+.node .hp-lamp .ic { width: 17px; height: 17px; stroke: currentColor; }
+.node .hp-lamp.on .ic { stroke: var(--lamp); }
+/* Front door and car */
+.node :is(.door-ring, .door-bat, .ev-state) { display: flex; align-items: center; gap: 6px; margin-top: 7px; white-space: nowrap; }
+.node :is(.door-ring, .door-bat, .ev-state, .ev-eta) .ic { width: 15px; height: 15px; flex: none; }
+.node .ev-eta .ic { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
+.node :is(.door-ring, .ev-state) strong { color: var(--ink); font: 600 16px/1.2 var(--font-num); }
+.node.ringing .door-ring strong { color: var(--warning); } .node.ringing .door-ring .ic { stroke: var(--warning); transform-origin: 50% 10%; animation: bell 1s ease-in-out infinite; }
+@keyframes bell { 25% { transform: rotate(16deg); } 75% { transform: rotate(-16deg); } }
+.node.running .ev-state .ic { stroke: var(--s-battery); }
+.cell-ic, .node svg.cell-ic { width: 24px; height: 13px; flex: none; fill: var(--s-battery); stroke: none; }
+.cell-ic .shell, .node svg.cell-ic .shell { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.node .door-bat.warn { color: color-mix(in oklab, var(--warning) 62%, var(--ink)); } .node .door-bat.warn .cell-ic { fill: var(--warning); }
+.garage .lohi { display: flex; gap: 8px; } .garage .lohi span { display: inline-flex; align-items: center; gap: 1px; }
+.lohi .ic { width: 11px; height: 11px; stroke-width: 2.4; color: var(--cool); transform: rotate(90deg); } .lohi .up .ic { color: var(--warm); transform: rotate(-90deg); }
 .link:has(.mode-heat) .f-hp { --c: var(--warm); }
 .link:has(.mode-water) .f-hp, .link:has(.mode-both) .f-hp { --c: #4aa8e8; }
 @media (forced-colors: active) { .hp-lamp.on { border: 2px solid CanvasText; } }
@@ -1521,8 +1550,7 @@ body { font-variant-numeric: tabular-nums; }
 .room-meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; min-width: 0; }
 .room-meta > * { flex: none; }
 .node h4, .node p { overflow-wrap: anywhere; }
-.node > p:not(.sub), .node > p.sub, .node.heatpump .hp-note { min-height: 2.9em; min-height: 2lh; }
-.node.heatpump .hp-press { min-height: 1.45em; min-height: 1lh; }
+.node > p { min-height: 1.45em; min-height: 1lh; }
 .greeting .summary { min-height: 1.6em; align-content: flex-start; }
 /* A light coming on shouldn't jump: no pop when the button is redrawn */
 .chip.on { background: var(--s-solar); border-color: var(--s-solar); color: #1b1300; box-shadow: 0 0 0 3px color-mix(in oklab, var(--s-solar) 22%, transparent), 0 4px 14px -4px color-mix(in oklab, var(--s-solar) 70%, transparent); animation: none; }
@@ -1549,12 +1577,15 @@ body { font-variant-numeric: tabular-nums; }
 .out .bat-bar i::after { animation-direction: reverse; }
 .in .bat-bar b { opacity: .6; }
 @keyframes bat-run { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-.now-block .bat-say { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; border-radius: var(--r-sm); background: var(--room); color: var(--muted); white-space: nowrap; }
+/* The one-line verdict at the foot of a card */
+.now-block :is(.bat-say, .say) { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; border-radius: var(--r-sm); background: var(--room); color: var(--muted); white-space: nowrap; }
 .now-block.battery:is(.ok, .short) .bat-say { background: color-mix(in oklab, var(--tone) 15%, transparent); }
-.bat-say .ic { width: 18px; height: 18px; flex: none; stroke-width: 2.4; }
-:is(.ok, .short) .bat-say .ic { color: var(--tone); }
-.bat-say strong { color: var(--ink); font: 600 17px/1 var(--font-num); }
-.bat-say span { margin-left: auto; font-size: 13px; }
+.now-block .say.good { background: color-mix(in oklab, var(--good) 15%, transparent); } .say.good .ic { color: var(--good); }
+:is(.bat-say, .say) .ic { width: 18px; height: 18px; flex: none; stroke-width: 2.4; }
+.battery:is(.ok, .short) .bat-say .ic { color: var(--tone); }
+:is(.bat-say, .say) strong { color: var(--ink); font: 600 17px/1 var(--font-num); }
+:is(.bat-say, .say) span { margin-left: auto; font-size: 13px; }
+.say span b { margin-left: 4px; color: var(--ink); font: 600 15px/1 var(--font-num); } .say span b.good { color: var(--good); }
 .live-body .sub .btn { margin-left: 8px; padding: 4px 10px; }
 
 /* ── Vacuum: how to clean (22 Oct) ── */
@@ -1708,18 +1739,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .ring-view img { display: block; width: 100%; max-height: 72vh; object-fit: contain; border-radius: 8px; background: #000; }
 .ring-view figcaption { display: flex; gap: 6px; align-items: center; margin-top: 8px; color: var(--muted); font-size: 14px; }
 
-/* Home: yesterday's net cost under today's */
-.now-block p.net.yesterday { margin-top: 4px; color: var(--muted); font-size: 13px; }
-.now-block p.net.yesterday strong { color: var(--ink); font-size: 15px; }
 /* Today's import by rate: cheap share, then peak */
-.import-split { margin-top: 10px; }
-.import-bar { display: flex; height: 8px; background: var(--room); border-radius: 4px; overflow: hidden; }
-.import-bar i { display: block; height: 100%; }
-.import-split .cheap { background: var(--s-grid); }
-.import-split .peak { background: var(--warning); }
-.import-key { display: flex; justify-content: space-between; margin: 5px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.import-key span { display: inline-flex; align-items: center; gap: 5px; }
-.import-key i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 
 /* Radiator valve (TRV) dialog, opened from a room tile's radiator chip */
 .trv-dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 16px; width: min(92vw, 360px); }
@@ -1938,7 +1958,7 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .card-link { color: inherit; text-decoration: none; }
 .card-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
 .card-link:focus-visible { outline: none; } .card-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
-.now-block [title]:not(.card-link), .now-block .net-tip { position: relative; z-index: 1; }
+.now-block [title]:not(.card-link) { position: relative; z-index: 1; }
 :is(a, button).node::after, .card-link::before {
   content: ''; position: absolute; bottom: 14px; right: 12px; width: 6px; height: 6px; border: solid var(--faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg);
 }
@@ -1972,10 +1992,10 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 .node-head svg { width: 22px; height: 22px; flex: none; }
 .node-head h4 { margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .node.battery h4 { font-size: 14px; font-weight: 500; color: var(--muted); }
-.node p.node-val { margin-top: 8px; font: 600 24px/1.1 var(--font-num); color: var(--ink); white-space: nowrap; }
-.node p.node-val small { display: block; min-height: 1.4em; font: 500 11px/1.4 var(--font); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: normal; }
-.side.right .node p.node-val { font-size: 19px; }
-.side.right .node p.node-val small:empty { display: none; }
+.node p.node-val { display: flex; align-items: center; gap: 4px; margin-top: 8px; font: 600 21px/1.1 var(--font-num); color: var(--ink); white-space: nowrap; }
+.node-val .way { display: inline-flex; } .node .node-val .way .ic { width: 18px; height: 18px; stroke-width: 2.6; stroke: currentColor; }
+.node-val .way.left .ic { transform: rotate(180deg); }
+.node p.sub.warn { color: color-mix(in oklab, var(--warning) 62%, var(--ink)); }
 .node.battery.charging .node-val, .node.battery.discharging .node-val { color: var(--s-battery); }
 .node.grid.importing .node-val { color: var(--s-import); }
 .node.grid.exporting .node-val { color: var(--s-export); }
@@ -1984,16 +2004,30 @@ body.view-only :is(.btn, .car-btn)[data-car], body.view-only .btn:is([data-vac],
 /* Attention: a count, and each line tinted by how much it matters */
 .alerts h2 .count { display: inline-block; margin-left: 6px; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--warning); color: #1b1300; font: 600 12px/1.4 var(--font-num); text-align: center; }
 .alerts ul { gap: 6px; margin-top: 8px; }
-.alerts li { padding: 7px 10px; border-radius: var(--r-sm); font-size: 13px; background: color-mix(in oklab, var(--accent) 9%, transparent); }
+.alerts li { padding: 7px 10px; border-radius: var(--r-sm); font-size: 14px; background: color-mix(in oklab, var(--accent) 9%, transparent); }
 .alerts li.warning { background: color-mix(in oklab, var(--warning) 15%, transparent); }
 .alerts li.critical { background: color-mix(in oklab, var(--critical) 14%, transparent); }
+/* What's wrong, then whose it is; a tap opens the whole message */
+.alerts li:has(> button) { padding: 0; }
+.alerts li button { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 7px 10px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.alerts li button[aria-expanded="true"] { align-items: flex-start; }
+.alerts li strong { font-weight: 600; white-space: nowrap; }
+.alerts li button > span:not(.full) { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
 
-/* Today so far: four tiles keyed to the chart colours; net figure tinted when it's a gain */
-.today dl { gap: 8px; }
-.today dl > div { background: var(--room); border-radius: var(--r-sm); padding: 8px 10px; border-left: 4px solid var(--k, var(--line)); }
+/* Today: a bar each on one scale, keyed to the chart colours; bought split by rate */
+.flows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: 20px minmax(40px, 1fr) auto auto; gap: 7px 10px; }
+.flows li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 22px; }
+.flows .ic { width: 20px; height: 20px; color: var(--k); }
+.flows .bar { display: flex; height: 10px; border-radius: 5px; background: var(--room); overflow: hidden; }
+.flows .bar i { background: var(--k); transition: width .6s; }
+.flows b { font: 600 17px/1 var(--font-num); text-align: right; } .flows b small { margin-left: 3px; font-size: 11px; font-weight: 500; color: var(--faint); }
+.flows em { min-width: 42px; font: 500 15px/1 var(--font-num); text-align: right; color: var(--muted); }
+.flows .k-export em { color: var(--s-export); }
+.now-block .rates { display: flex; gap: 14px; min-height: 18px; margin: 6px 0 10px 30px; font: 500 13px/18px var(--font-num); }
+.rates span { display: inline-flex; align-items: center; gap: 5px; } .rates i { width: 8px; height: 8px; border-radius: 2px; } .rates b { color: var(--ink); font-weight: 600; }
+.flows .bar .cheap, .rates .cheap { background: var(--s-grid); } .flows .bar .peak, .rates .peak { background: var(--warning); }
 .k-solar { --k: var(--s-solar); } .k-load { --k: var(--s-load); } .k-import { --k: var(--s-import); } .k-export { --k: var(--s-export); }
 .k-battery { --k: var(--s-battery); } .k-good { --k: var(--good); } .k-cost { --k: var(--s-cost); }
-.now-block.today p.net.good { background: color-mix(in oklab, var(--good) 13%, transparent); border-radius: var(--r-sm); padding: 5px 10px; }
 
 /* Energy: headline figures above the charts */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }

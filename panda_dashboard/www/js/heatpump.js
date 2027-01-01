@@ -272,10 +272,8 @@ window.HD = window.HD || {};
     const { icon, esc } = HD.u;
     const heatCls = m.key === 'heat' ? 'on' : m.heatingOn ? 'armed' : '';
     const waterCls = m.hotWater ? 'on' : '';
-    return `<span class="hp-mode hp-${m.key}" title="${esc(m.note)}">
-      <span class="hp-lamp heat ${heatCls}">${icon('radiator')}Heating</span>
-      <span class="hp-lamp water ${waterCls}">${icon('tap')}Hot water</span>
-    </span>`;
+    const lamp = (kind, cls, ic, name) => `<span class="hp-lamp ${kind} ${cls}" title="${name}: ${cls === 'on' ? 'running' : cls ? 'on, not needed right now' : 'off'}">${icon(ic)}<span class="name">${name}</span></span>`;
+    return `<span class="hp-mode hp-${m.key}" title="${esc(m.note)}">${lamp('heat', heatCls, 'radiator', 'Heating')}${lamp('water', waterCls, 'tap', 'Hot water')}</span>`;
   }
 
   // Primary water pressure (LocalThings' reading of the unit's own pressure sensor), in bar.
@@ -309,8 +307,8 @@ window.HD = window.HD || {};
     const p = pressure();
     if (!p || p.level === 'ok') return [];
     const b = `${p.bar.toFixed(1)} bar`;
-    if (p.level === 'high') return [['gauge', `Heat pump water pressure high: ${b}`, 'warning']];
-    return [['gauge', `Heat pump water pressure low: ${b} with the pump off (top up to about 1.5 bar)`, p.level === 'critical' ? 'critical' : 'warning']];
+    if (p.level === 'high') return [['gauge', `Heat pump water pressure high: ${b}`, 'warning', `Pressure high, ${b}`, 'Heat pump']];
+    return [['gauge', `Heat pump water pressure low: ${b} with the pump off (top up to about 1.5 bar)`, p.level === 'critical' ? 'critical' : 'warning', `Pressure low, ${b}`, 'Heat pump']];
   }
 
   HD.heatpump = { mode, lampsHtml, kw: kwNow, pressure, pressureAlerts };

@@ -244,10 +244,10 @@ window.HD = window.HD || {};
   function alerts() {
     if (!enabled()) return [];
     const c = cfg();
-    const out = checks().filter((x) => x[2] !== 'card').map(([ic, t, lvl]) => [ic, t, lvl]);
+    const out = checks().filter((x) => x[2] !== 'card').map(([ic, t, lvl, key]) => [ic, t, lvl, { error: `Error ${String(errorCode() || '').replace(/^error_/, '')}`, alarm: 'Needs attention', water: 'Empty water tank', filter: 'Clean lint filter' }[key], c.name]);
     if (justFinished()) {
       const l = last(); const t = l && !online() ? ` at ${HD.u.time(l.end)}` : '';
-      out.push(['dryer', `${c.name} finished${t}: ready to unload`, 'info']);
+      out.push(['dryer', `${c.name} finished${t}: ready to unload`, 'info', 'Unload', c.name]);
     }
     return out;
   }

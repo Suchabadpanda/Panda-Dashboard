@@ -133,9 +133,9 @@ window.HD = window.HD || {};
   const verdictOf = (name) => { if (!enabled() || !list) return null; const x = list.find((y) => y.name === name); return x ? verdict(x, together(list)) : null; };
   function alerts() {
     if (!enabled() || !list) return [];
-    if (together(list)) return [['alert', 'All solar strings are well down on what the sunlight should give: snow, an export limit or the inverter?', 'warning']];
-    return list.flatMap((x) => (x.sudden ? [['alert', `Solar: ${x.name} is ${p(x.drop)} down on its usual for the sunlight. Check for new shade, an optimiser or a connection.`, 'warning']]
-      : x.slow ? [['alert', `Solar: ${x.name} is making ${p(x.yearDrop)} less of the sunlight than this time last year. It may need cleaning.`, 'info']] : []));
+    if (together(list)) return [['alert', 'All solar strings are well down on what the sunlight should give: snow, an export limit or the inverter?', 'warning', 'All strings low', 'Solar']];
+    return list.flatMap((x) => (x.sudden ? [['alert', `Solar: ${x.name} is ${p(x.drop)} down on its usual for the sunlight. Check for new shade, an optimiser or a connection.`, 'warning', `${x.name} −${p(x.drop)}`, 'Solar']]
+      : x.slow ? [['alert', `Solar: ${x.name} is making ${p(x.yearDrop)} less of the sunlight than this time last year. It may need cleaning.`, 'info', `${x.name} −${p(x.yearDrop)} in a year`, 'Solar']] : []));
   }
 
   HD.pvcheck = { enabled, load, html, alerts, verdictOf, assess, together };

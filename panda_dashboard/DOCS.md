@@ -33,7 +33,7 @@ It also shows the primary water pressure from `heatPump.pressure` (default
 `pressureLow` (1.0 bar) or above `pressureHigh` (2.5 bar), and red below `pressureCritical` (0.7 bar).
 The heat pump card shows the outdoor temperature under the tank from `heatPump.outdoorTemp`
 (default `sensor.heat_pump_outdoor_temperature`, the heat pump's own reading). The COP card
-shows an "expected" figure under each COP, from Home Assistant: Heating, Hot water, Today, Yesterday and This month from the `expected`, `expected_heating` and
+shows how far each COP is above (green) or below (amber) what's expected, from Home Assistant, with the expected figures in the tooltip: Heating, Hot water, Today, Yesterday and This month from the `expected`, `expected_heating` and
 `expected_hot_water` attributes of `heatPump.copToday`, `copYesterday` and `copMonth`
 (defaults `sensor.heat_pump_cop_today`, `_yesterday`, `_this_month`). Each is left out when
 Home Assistant doesn't have it.
@@ -53,7 +53,7 @@ between the tank and the heating. The figure's tooltip says how many were left o
 turn the figure amber.
 
 If the Energy Tracker add-on has recorded extra income for today (Axle events and the like), Home's
-"Today so far" shows the net cost after that income (admins only — the tracker is found through
+**Today** card shows what the day has cost, or earned, after that income (admins only — the tracker is found through
 the Supervisor).
 
 ## Your settings
@@ -100,6 +100,21 @@ actions:
 Pictures stay in `/media/doorbell` (Media → My media) until you delete them; each is small.
 On the card, the × in a picture's corner deletes it from that folder (asks first; people who
 can control the dashboard only).
+
+## Reading Home
+
+Home keeps words to a minimum: icons stand for labels, bars for amounts and colour for how things
+are. Hover over a card for its figures in words, or tap it for the page with more.
+
+- **Attention:** what's wrong, then whose it is. Tap one for the whole message.
+- **Today:** solar, house, bought from the grid, sold to it. The bought bar is split by rate, with
+  the rates and shares under it. Money out is −, money in is +. Standing charge is included.
+- **Cheap slots:** the next 24 hours as a strip. Solid: planned slots; faint: the usual cheap hours;
+  line: midnight. A star marks a slot outside the usual hours.
+- **Heat pump COP:** radiator for heating, tap for hot water. The rings on the scale are today and this month.
+- **Heat pump:** tank and outside temperature, electricity today, water pressure, and flow while it runs.
+- **Battery** and **Grid:** the arrow points into the house or out of it. The grid connection is only
+  mentioned when it isn't on grid.
 
 ## Battery power
 

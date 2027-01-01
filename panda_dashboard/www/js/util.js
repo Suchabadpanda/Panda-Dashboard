@@ -97,6 +97,13 @@ window.HD = window.HD || {};
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h3M14 14h3"/>',
     update: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
     vacuum: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5 17.5h14"/>',
+    'grid-in': '<path d="M8 3L4 21M8 3l4 18M2.5 9h11M5 16h6M21.5 12H15M17.5 9.5L15 12l2.5 2.5"/>',
+    'grid-out': '<path d="M8 3L4 21M8 3l4 18M2.5 9h11M5 16h6M15 12h6.5M19 9.5l2.5 2.5-2.5 2.5"/>',
+    pound: '<path d="M17.5 8a4.3 4.3 0 0 0-8.4 1.4c0 2.6 1.4 4.2.9 6.6-.4 2-1.5 3.2-3 4h11M6.5 13h7.5"/>',
+    tank: '<rect x="6" y="3" width="12" height="18" rx="4"/><path d="M6 12c2-1.6 4-1.6 6 0s4 1.6 6 0"/>',
+    waves: '<path d="M3 8c3-3 6-3 9 0s6 3 9 0M3 16c3-3 6-3 9 0s6 3 9 0"/>',
+    star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>',
+    arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
     'chevron-left': '<path d="M15 5l-7 7 7 7"/>',
     'chevron-right': '<path d="M9 5l7 7-7 7"/>',
   };
@@ -160,5 +167,7 @@ window.HD = window.HD || {};
   // Same for the grid connection status (on_grid)
   const GRID_LABELS = { on_grid: 'On Grid', off_grid_auto: 'Off Grid (Auto)', off_grid_manual: 'Off Grid (Manual)' };
   const gridLabel = (s) => (s && GRID_LABELS[s]) || s;
-  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, patchHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel };
+  // A small battery, filled to v%
+  const cell = (v) => `<svg class="cell-ic" viewBox="0 0 26 14" aria-hidden="true"><rect class="shell" x="1" y="1" width="21" height="12" rx="3"/><path class="shell" d="M24.5 5v4"/><rect x="3" y="3" width="${((Math.max(0, Math.min(100, v || 0)) / 100) * 17).toFixed(1)}" height="8" rx="1.5"/></svg>`;
+  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, patchHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel, cell };
 })();

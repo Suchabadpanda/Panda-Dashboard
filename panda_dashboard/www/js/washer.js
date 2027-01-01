@@ -214,7 +214,7 @@ window.HD = window.HD || {};
   function alerts() {
     if (!enabled() || !justFinished()) return [];
     const t = last && last.end && !online() ? ` at ${HD.u.time(last.end)}` : '';
-    return [['washer', `${cfg().name} finished${t}: ready to unload`, 'info']];
+    return [['washer', `${cfg().name} finished${t}: ready to unload`, 'info', 'Unload', cfg().name]];
   }
 
   function send(kind, id, val) {

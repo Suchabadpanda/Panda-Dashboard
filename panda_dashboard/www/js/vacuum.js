@@ -598,7 +598,8 @@ window.HD = window.HD || {};
   function alerts() {
     return parts().filter((p) => p.due).map((p) => ['alert', p.verb === 'clean'
       ? `Robot vacuum: clean the ${p.label.toLowerCase()}${p.left > 0 ? ` (${Math.round(p.left)}% left)` : ''}`
-      : `Robot vacuum: ${p.label.toLowerCase()} needs replacing soon (${Math.round(p.left)}% left)`, p.left <= 0 ? 'warning' : 'info']);
+      : `Robot vacuum: ${p.label.toLowerCase()} needs replacing soon (${Math.round(p.left)}% left)`, p.left <= 0 ? 'warning' : 'info',
+    `${p.verb === 'clean' ? 'Clean' : 'Replace'} ${p.label.toLowerCase()}${p.left > 0 ? `, ${Math.round(p.left)}%` : ''}`, 'Vacuum']);
   }
 
   const STATE_TEXT = { cleaning: 'Cleaning', returning: 'Heading back to the dock', docked: 'Docked', paused: 'Paused', idle: 'Idle', error: 'Needs attention' };

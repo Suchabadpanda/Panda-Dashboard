@@ -176,7 +176,7 @@ window.HD = window.HD || {};
     const near = now >= p.window.start - 9 * H && now < p.window.end;
     if (near && p.full.runOut && p.full.impCost >= min) {
       const day = HD.u.fmt(p.window.end, { weekday: 'long' }); const cold = p.cold && p.cold.kwh >= 1 ? ` ${coldText(p)}.` : '';
-      said.list.push(['bolt', `Even full, the battery is likely to run out about ${HD.u.fmt(p.full.runOut, { hour: '2-digit', minute: '2-digit' })} on ${day}: roughly ${HD.u.kwh(p.full.imp, 0)} at the day rate (${HD.u.gbp(p.full.impCost)}).${cold}`, 'info']);
+      said.list.push(['bolt', `Even full, the battery is likely to run out about ${HD.u.fmt(p.full.runOut, { hour: '2-digit', minute: '2-digit' })} on ${day}: roughly ${HD.u.kwh(p.full.imp, 0)} at the day rate (${HD.u.gbp(p.full.impCost)}).${cold}`, 'info', `Empty ${HD.u.fmt(p.full.runOut, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}, ${HD.u.gbp(p.full.impCost)}`, 'Battery']);
     }
     return said.list;
   }

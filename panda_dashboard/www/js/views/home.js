@@ -155,9 +155,11 @@ HD.views = HD.views || {};
     </article>`;
   }
 
-  // A side card's live figure: what it's doing (small) over how much (big). The small line is
-  // always there, so a card doesn't change height when, say, the battery goes idle.
-  const nodeVal = (verb, value) => `<p class="node-val"><small>${esc(verb)}</small>${esc(value)}</p>`;
+  // A side card's live figure, with an arrow for which way the energy goes: right into the house,
+  // left out of it, as the line beside the card moves. `verb` says so to a screen reader.
+  const nodeVal = (verb, value, way) => `<p class="node-val" ${verb ? `aria-label="${esc(`${verb} ${value}`)}"` : ''}>${way ? `<span class="way ${way}">${icon('arrow')}</span>` : ''}${esc(value)}</p>`;
+  // A figure with an icon for its label; the words are in its tooltip
+  const fact = (ic, text, tip, cls = '') => `<span class="fact ${cls}" title="${esc(tip)}">${icon(ic)}${text}</span>`;
 
   // Attributes that make a card open the page with more about it: `at` is the panel there to
   // scroll to (a data-panel, or an element's id)
@@ -166,18 +168,22 @@ HD.views = HD.views || {};
   // The same for a card whose heading is the link; it covers the whole card
   const openHead = (text, page, at, tip) => `<a class="card-link" ${open(page, at, tip)}>${text}</a>`;
 
-  // What the panels should make today, once there's a forecast: what's made plus what's still
-  // to come. After dark, tomorrow's.
+  // The roof: what the panels are making now, or today's total once they've stopped; under it the
+  // day so far against what's expected (made plus still to come), or what tomorrow should bring
   function solarHtml(pv, e) {
-    const made = S().num(e.pvToday); const f = HD.solar && HD.solar.enabled() ? HD.solar.today() : null;
-    const line = (txt, est) => `<span>Solar · ${txt}${est ? `<span class="est">${est}</span>` : ''}</span>`;
-    if (!f) return line(`${kwh(made)} today`);
-    if (f.left >= 0.05) {
+    const made = S().num(e.pvToday); const on = pv > 0.05;
+    const f = HD.solar && HD.solar.enabled() ? HD.solar.today() : null;
+    const more = f && f.left >= 0.05; const next = f && !more ? HD.solar.tomorrow() : null;
+    const big = `<strong>${icon('sun')}${on ? kw(pv) : kwh(made)}</strong>`;
+    if (more) {
       const p = f.total > 0 ? Math.min(100, ((made || 0) / f.total) * 100) : 0;
-      return `${line(`${kwh(made)} today`, `about ${kwh(f.total)} expected`)}<span class="pv-bar" role="img" aria-label="${Math.round(p)}% of today's estimate made so far"><i style="width:${p.toFixed(0)}%"></i></span>`;
+      return `${big}<span>${on ? `${kwh(made)} of ` : 'of '}~${kwh(f.total)}</span><span class="pv-bar" role="img" aria-label="${Math.round(p)}% of today's estimate made so far"><i style="width:${p.toFixed(0)}%"></i></span>`;
     }
-    const next = HD.solar.tomorrow();
-    return line(`${kwh(made)} today`, next != null ? `about ${kwh(next)} tomorrow` : '');
+    return `${big}${next != null ? `<span>Tomorrow ~${kwh(next)}</span>` : on ? `<span>${kwh(made)} today</span>` : ''}`;
+  }
+  function solarTip(pv, e) {
+    const f = HD.solar && HD.solar.enabled() ? HD.solar.today() : null; const next = f ? HD.solar.tomorrow() : null;
+    return [`Solar now: ${pv > 0.05 ? kw(pv) : 'no sun'}`, `Made today: ${kwh(S().num(e.pvToday))}`, f ? `Expected today: about ${kwh(f.total)}` : '', next != null ? `Expected tomorrow: about ${kwh(next)}` : ''].filter(Boolean).join('\n');
   }
 
   function houseHtml() {
@@ -198,6 +204,7 @@ HD.views = HD.views || {};
     const tank = S().num(HD.config.heatPump.tankTemp);
     const outside = S().num(HD.config.heatPump.outdoorTemp || 'sensor.heat_pump_outdoor_temperature');
     const cap = S().num(e.capacity) || 27.12;
+    const gridIs = HD.u.gridLabel(S().state(e.gridStatus)) || '';   // shown only when it isn't the usual
 
     // Landings and hallways (slim rooms) sit in the middle column, like the stairwell they
     // belong to, so the columns line up floor to floor whatever order the config lists them in.
@@ -218,19 +225,18 @@ HD.views = HD.views || {};
       <div class="side left">
         ${HD.garage ? HD.garage.html() : ''}
         <div class="link">
-        <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc')}>
+        <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc', soc != null ? `${(soc / 100 * cap).toFixed(1)} of ${cap.toFixed(1)} kWh stored` : '')}>
           <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct(soc)}</span></div>
           <h4>Battery</h4>
-          ${nodeVal(bat > 0.05 ? 'Charging' : bat < -0.05 ? 'Supplying' : '', Math.abs(bat) > 0.05 ? batKw : 'Idle')}
-          <p class="sub">${soc != null ? `${(soc / 100 * cap).toFixed(1)} of ${cap.toFixed(1)} kWh` : ''}</p>
+          ${Math.abs(bat) > 0.05 ? nodeVal(bat > 0 ? 'Charging' : 'Supplying', batKw, bat > 0 ? 'left' : 'right') : nodeVal('', 'Idle')}
         </a>
         ${flow('f-battery', -bat, batKw)}
         </div>
         <div class="link">
-        <a class="node grid ${grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : ''}" ${open('energy', 'grid30')}>
+        <a class="node grid ${grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : ''}" ${open('energy', 'grid30', `${grid > 0.05 ? `Importing ${kw(grid)}` : grid < -0.05 ? `Exporting ${kw(grid)}` : 'Nothing bought or sold'}${gridIs ? `\n${gridIs}` : ''}`)}>
           <div class="node-head"><svg class="pylon" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2L10 46M20 2l10 44M6 14h28M9 26h22M14 14l12 12M26 14L14 26M12 36h16"/></svg><h4>Grid</h4></div>
-          ${nodeVal(grid > 0.05 ? 'Importing' : grid < -0.05 ? 'Exporting' : '', Math.abs(grid) > 0.05 ? kw(grid) : 'Balanced')}
-          <p class="sub">${esc(HD.u.gridLabel(S().state(e.gridStatus)) || '')}</p>
+          ${Math.abs(grid) > 0.05 ? nodeVal(grid > 0 ? 'Importing' : 'Exporting', kw(grid), grid > 0 ? 'right' : 'left') : nodeVal('', 'Balanced')}
+          ${gridIs && S().state(e.gridStatus) !== 'on_grid' && gridIs !== 'On Grid' ? `<p class="sub warn">${esc(gridIs)}</p>` : ''}
         </a>
         ${flow('f-grid', grid, kw(grid))}
         </div>
@@ -242,8 +248,8 @@ HD.views = HD.views || {};
           <i class="gable" aria-hidden="true"></i>
           <svg class="eaves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L50 0L100 100"/></svg>
           <div class="panels" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
-          <a class="roof-solar" ${open('energy', 'power')}><strong>${pv > 0.05 ? kw(pv) : 'No sun'}</strong>${solarHtml(pv, e)}</a>
-          <p class="house-load">House using <strong>${kw(load)}</strong></p>
+          <a class="roof-solar" ${open('energy', 'power', solarTip(pv, e))}>${solarHtml(pv, e)}</a>
+          <p class="house-load" title="The house is using ${kw(load)}">${icon('house')}<strong>${kw(load)}</strong></p>
           ${flow('f-solar', pv, '')}
           <div class="house-btns left">${shortcutsAt('house', (sc) => !sc.toggle)}</div>
           <div class="house-btns right">${shortcutsAt('house', (sc) => sc.toggle)}</div>
@@ -256,23 +262,26 @@ HD.views = HD.views || {};
         ${HD.doorbell ? HD.doorbell.cardHtml() : ''}
         <div class="link">
         ${flow('f-hp', hpOn ? hpP : 0, kw(hpP))}
-        <a class="node heatpump ${hpOn ? 'running' : ''} mode-${hpm.key}" ${open('energy', 'heatpump')}>
+        <a class="node heatpump ${hpOn ? 'running' : ''} mode-${hpm.key}" ${open('energy', 'heatpump', `${hpm.label}: ${hpm.note}${!hpOn && hpP >= 0.05 ? `\n${kw(hpP)} on standby` : ''}${S().state(HD.config.heatPump.legionella) === 'on' ? '\nLegionella cycle' : ''}`)}>
           <div class="node-head"><svg class="fan" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="7" width="42" height="34" rx="4"/><circle cx="24" cy="24" r="11"/><path d="M24 24c0-6 3-9 6-9M24 24c6 0 9 3 9 6M24 24c0 6-3 9-6 9M24 24c-6 0-9-3-9-6"/></svg><h4>Heat pump</h4></div>
-          ${hpOn ? nodeVal(hpm.label, kw(hpP)) : nodeVal(hpP >= 0.05 ? `${kw(hpP)} standby` : '', 'Resting')}
-          ${HD.heatpump.lampsHtml(hpm)}
-          <p class="sub hp-note">${esc(hpm.note)}${hpm.flowRate != null ? `<br>${Math.round(hpm.flowRate)} L/min` : ''}</p>
-          <p class="sub">Tank ${temp(tank)}${outside != null ? `<br>Outside ${temp(outside)}` : ''}<br>${kwh(S().num(HD.config.heatPump.energyToday))} today${S().state(HD.config.heatPump.legionella) === 'on' ? ' · legionella cycle' : ''}</p>
-          ${hpPress ? `<p class="sub hp-press ${hpPress.level}" title="Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar when idle${hpPress.running ? '; it reads lower while the water pump runs' : ''})">Pressure ${hpPress.bar.toFixed(1)} bar${hpPress.running ? ' · pump on' : ''}</p>` : ''}
+          <div class="hp-now">${nodeVal(hpOn ? hpm.label : '', hpOn ? kw(hpP) : 'Resting')}${HD.heatpump.lampsHtml(hpm)}</div>
+          <div class="hp-facts">
+            ${fact('tank', temp(tank), 'Hot water tank')}
+            ${outside != null ? fact('cloud', temp(outside), 'Outside') : ''}
+            ${fact('bolt', kwh(S().num(HD.config.heatPump.energyToday)), 'Electricity used today', 'wide')}
+            ${hpPress ? fact('gauge', `${hpPress.bar.toFixed(1)} bar`, `Primary water pressure (normal ${hpPress.low.toFixed(1)}–${hpPress.high.toFixed(1)} bar when idle${hpPress.running ? '; it reads lower while the water pump runs, as now' : ''})`, `wide ${hpPress.level}`) : ''}
+            ${hpm.flowRate != null ? fact('waves', `${Math.round(hpm.flowRate)} L/min`, 'Water flow through the heat pump', 'wide') : '<span class="fact wide"></span>'}
+          </div>
         </a>
         </div>
         <div class="link">
         ${flow('f-ev', evP, kw(evP))}
-        <a class="node ev ${evP > 0.1 ? 'running' : ''}" ${open('car')}>
+        <a class="node ev ${evP > 0.1 ? 'running' : ''}" ${open('car', '', `${evP > 0.1 ? `Charging at ${kw(evP)}. This` : 'Last'} session: ${kwh(S().num(HD.config.ev.session))}`)}>
           <svg class="car" viewBox="0 0 56 32" aria-hidden="true"><path d="M4 22v-5l6-2 7-8h20l9 8 6 2v5z"/><circle cx="15" cy="24" r="4"/><circle cx="42" cy="24" r="4"/></svg>
           <h4>${HD.car && HD.car.who() === 'guest' ? 'Guest car' : esc(HD.config.ev.name || 'Car')}</h4>
-          <p>${evP > 0.1 ? `Charging ${kw(evP)}` : evState === 'not_connected' ? 'Not plugged in' : esc((evState || '').replace(/_/g, ' '))}</p>
+          <p class="ev-state">${evP > 0.1 ? `${icon('bolt')}<strong>${kw(evP)}</strong>` : `${icon('plug')}${evState === 'not_connected' ? 'Unplugged' : esc(HD.u.cap((evState || '').replace(/_/g, ' ')))}`}</p>
           ${evCharge(evP)}
-          <p class="sub">${evP > 0.1 ? 'This' : 'Last'} session ${kwh(S().num(HD.config.ev.session))}</p>
+          <p class="sub">${evP > 0.1 ? 'So far' : 'Last'} ${kwh(S().num(HD.config.ev.session))}</p>
         </a>
         </div>
       </div>
@@ -290,9 +299,9 @@ HD.views = HD.views || {};
     const clock = (ts) => HD.u.fmt(ts, { hour: '2-digit', minute: '2-digit' });
     let when = '';
     if (e && e.done) when = `Almost at ${pct(e.limit)}`;
-    else if (e && e.stopAt) when = `Stops at ${clock(e.stopAt)},<br>at about ${pct(Math.floor(e.stopSoc))}`;
-    else if (e) when = `${e.limit >= 100 ? 'Full' : `At ${pct(e.limit)}`} around ${clock(e.at)}<br>in about ${dur(e.mins)}`;
-    else if (staleAt) when = `Last known, ${HD.u.fmt(staleAt, Date.now() - staleAt < 6 * 864e5 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })} ${clock(staleAt)}`;
+    else if (e && e.stopAt) when = `Stops ${clock(e.stopAt)} at ~${pct(Math.floor(e.stopSoc))}`;
+    else if (e) when = `${e.limit >= 100 ? 'Full' : pct(e.limit)} at ${clock(e.at)}`;
+    else if (staleAt) when = `${icon('clock')}${HD.u.fmt(staleAt, Date.now() - staleAt < 6 * 864e5 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })} ${clock(staleAt)}`;
     return `<div class="ev-cell" role="meter" aria-label="Car charge" aria-valuenow="${Math.round(soc)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc}%"></i>${limit && limit < 100 ? `<b style="left:${limit}%" title="Charge limit ${limit}%"></b>` : ''}<span>${pct(soc)}</span></div>
           ${when ? `<p class="sub ev-eta">${when}</p>` : ''}`;
   }
@@ -475,24 +484,36 @@ HD.views = HD.views || {};
       return HD.u.fmt(t, { weekday: 'short' });
     };
     const rate = HD.tariff.slotRate();
-    const now = list.find((s) => ts >= s.start && ts < s.end);
-    const rows = list.slice(0, 4).map((s) => {
-      const active = s === now;
-      const mins = Math.round((s.end - s.start) / 60e3); const h = Math.floor(mins / 60); const m = mins % 60;
-      const bits = [h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`];
-      if (s.kwh != null && s.kwh > 0) bits.push(kwh(s.kwh));
-      return `<li class="${active ? 'on' : ''}">
-          <span class="slot-day">${active ? 'Now' : esc(dayLabel(s.start))}</span>
-          <b>${active ? `until ${clock(s.end)}` : `${clock(s.start)}–${clock(s.end)}`}</b>
-          ${s.extra ? '<i class="slot-extra" title="Outside the normal cheap window">Extra</i>' : ''}
-          <small>${bits.join(' · ')}</small>
-        </li>`;
+    const about = list.slice(0, 4).map((s) => `${ts >= s.start ? 'Now' : dayLabel(s.start)} ${clock(s.start)}–${clock(s.end)}: ${dur(Math.round((s.end - s.start) / 60e3))}${s.kwh > 0 ? `, ${kwh(s.kwh)} planned` : ''}${s.extra ? ', outside the normal cheap hours' : ''}`);
+    const head = (right) => `<h2>${openHead('Cheap slots', 'car', '', [...about, 'Planned by E.ON Next for the car. The whole house gets the cheap rate during a slot.'].join('\n'))}<span class="slot-rate">${right}${rate != null ? pence(rate) : ''}</span></h2>`;
+    if (!list.length) return `<section class="now-block slots">${head('<small>None</small>')}</section>`;
+    // The next 24 hours as a strip (longer when a slot runs past them): the slots, over the hours that
+    // are cheap anyway, with a line at midnight. Then a line each, with the words in its tooltip
+    const end = Math.min(ts + 48 * 3600e3, Math.max(ts + 24 * 3600e3, list[Math.min(list.length, 4) - 1].end));
+    const x = (t) => (Math.max(0, Math.min(1, (t - ts) / (end - ts))) * 100).toFixed(2);
+    const span = (a, b, cls) => `<i class="${cls}" style="left:${x(a)}%;width:${(x(b) - x(a)).toFixed(2)}%"></i>`;
+    const row = HD.tariff.rowAt(ts); let usual = '';
+    if (row.offPeak < row.peak) {
+      const H = 3600e3; let from = null;
+      for (let t = ts - (ts % H); t <= end + H; t += H) {
+        const h = new Date(t).getHours(); const a = row.offPeakStart; const b = row.offPeakEnd;
+        const cheap = t <= end && (a <= b ? h >= a && h < b : h >= a || h < b);
+        if (cheap && from == null) from = t; else if (!cheap && from != null) { usual += span(from, t, 'usual'); from = null; }
+      }
+    }
+    const mid = new Date(ts); mid.setHours(24, 0, 0, 0);
+    const shown = list.slice(0, 4);
+    const strip = `<div class="slot-strip" aria-hidden="true">${usual}${shown.map((s) => span(s.start, s.end, `slot ${ts >= s.start ? 'on' : ''}`)).join('')}${mid.getTime() < end ? `<b style="left:${x(mid.getTime())}%"></b>` : ''}</div>`;
+    const rows = shown.map((s) => {
+      const active = ts >= s.start && ts < s.end;
+      const mins = Math.round((s.end - s.start) / 60e3);
+      return `<li class="${active ? 'on' : ''}"><span class="slot-day">${active ? 'Now' : esc(dayLabel(s.start))}</span><b>${active ? `to ${clock(s.end)}` : `${clock(s.start)}–${clock(s.end)}`}</b>${s.extra ? `<span class="slot-extra" role="img" aria-label="Extra slot">${icon('star')}</span>` : ''}<small>${s.kwh > 0 ? kwh(s.kwh) : dur(mins)}</small></li>`;
     }).join('');
-    const title = 'Planned by E.ON Next for the car. The whole house gets the cheap rate during a slot.';
     return `
-      <section class="now-block slots" title="${esc(title)}">
-        <h2>${openHead('Cheap charging slots', 'car')}${rate != null ? ` <span class="slot-rate">${pence(rate)}</span>` : ''}</h2>
-        ${rows ? `<ul class="slot-list">${rows}</ul>` : '<p class="slot-none">No slots planned</p>'}
+      <section class="now-block slots">
+        ${head('')}
+        ${strip}
+        <ul class="slot-list">${rows}</ul>
       </section>`;
   }
 
@@ -500,8 +521,6 @@ HD.views = HD.views || {};
   function copBlock() {
     const c = HD.tracker && HD.tracker.cop; if (!c) return '';
     const f = (v) => (v == null ? '–' : v.toFixed(2));
-    const heat = c.todayHeat != null && c.todayKwh != null
-      ? `<p class="cop-heat">${esc(String(c.todayHeat))} kWh of heat from ${esc(String(c.todayKwh))} kWh of electricity</p>` : '';
     // No live "Now" COP (removed Dec 2026): it jumps about all day and distracts.
     const hp = HD.config.heatPump || {};
     // Expected COP from Home Assistant: what a typical heat pump would manage at the same flow
@@ -520,32 +539,37 @@ HD.views = HD.views || {};
       month: expAttr(ids.month, 'expected'),
     };
     // No "up to" range figure (removed Dec 2026 at Nan's request), even if HA provides "high".
-    const ex = (v) => (v == null ? '' : `<small class="cop-exp">expected ${v.toFixed(1)}</small>`);
-    // When the figures were fetched: shows at a glance if they've gone stale
-    const at = HD.tracker.loadedAt;
-    const upd = at && S().mode !== 'demo' ? `<p class="cop-upd">Updated ${esc(HD.u.time(new Date(at)))}</p>` : '';
+    // Against expected: an arrow and how far off. The expected figure itself is in the tooltip.
+    const ex = (v, e) => { if (v == null || e == null) return ''; const d = v - e; return Math.abs(d) < 0.05 ? '' : `<small class="cop-exp ${d > 0 ? 'up' : 'down'}" aria-label="${Math.abs(d).toFixed(1)} ${d > 0 ? 'above' : 'below'} expected">${icon('arrow')}${Math.abs(d).toFixed(1)}</small>`; };
+    // When the figures were fetched: in the tooltip, and on the card once they've gone stale
+    const at = HD.tracker.loadedAt && S().mode !== 'demo' ? HD.tracker.loadedAt : null;
+    const stale = at && Date.now() - at > 30 * 60e3;
     const since = c.meteredFrom ? HD.u.fmt(new Date(`${c.meteredFrom}T00:00`), { day: 'numeric', month: 'short' }) : '';
     const title = c.metered
       ? `Heat out ÷ electricity in, from the Energy Tracker: measured with the heat meter since ${since}, modelled before it (calibrated by the meter)`
       : 'Estimated by the Energy Tracker (no heat meter): heat out ÷ electricity in';
     const expNote = Object.values(exp).some((v) => v != null)
       ? '. "Expected" is what a typical heat pump would manage at the same water and outdoor temperatures: a yardstick, not a measurement' : '';
+    const told = [['Heating', c.heating, exp.heating], ['Hot water', c.hotWater, exp.hotWater], ['Today', c.today, exp.today], ['Yesterday', c.yesterday, exp.yesterday], ['This month', c.month, exp.month]]
+      .map(([n, v, e]) => `${n} ${f(v)}${e != null ? ` (expected ${e.toFixed(1)})` : ''}`).join('\n');
+    const made = c.todayHeat != null && c.todayKwh != null ? `\n${c.todayHeat} kWh of heat from ${c.todayKwh} kWh of electricity today` : '';
+    const tip = `${told}${made}\n${title}${expNote}${at ? `\nUpdated ${HD.u.time(new Date(at))}` : ''}`;
+    const bar = copBar(c);
     return `
-      <section class="now-block cop" title="${esc(title + expNote)}">
-        <h2>${openHead('Heat pump COP', 'energy', 'heatpump')}</h2>
+      <section class="now-block cop">
+        <h2>${openHead('Heat pump COP', 'energy', 'heatpump', tip)}${stale ? `<small class="cop-stale">${icon('clock')}${esc(HD.u.time(new Date(at)))}</small>` : ''}</h2>
         <div class="cop-main">
-          <div><span>Heating</span><b>${f(c.heating)}</b>${ex(exp.heating)}</div>
-          <div><span>Hot water</span><b>${f(c.hotWater)}</b>${ex(exp.hotWater)}</div>
+          <div class="heat">${icon('radiator')}<b aria-label="Heating ${f(c.heating)}">${f(c.heating)}</b>${ex(c.heating, exp.heating)}</div>
+          <div class="water">${icon('tap')}<b aria-label="Hot water ${f(c.hotWater)}">${f(c.hotWater)}</b>${ex(c.hotWater, exp.hotWater)}</div>
         </div>
-        ${heat}
+        ${bar}
         <dl class="cop-facts">
-          <div><dt>Today</dt><dd>${f(c.today)}${ex(exp.today)}</dd></div>
-          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(exp.yesterday)}</dd></div>
-          <div><dt>This month</dt><dd>${f(c.month)}${ex(exp.month)}</dd></div>
-          ${breakeven() ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
+          <div class="${bar ? 'mk-today' : ''}"><dt>Today</dt><dd>${f(c.today)}${ex(c.today, exp.today)}</dd></div>
+          <div><dt>Yesterday</dt><dd>${f(c.yesterday)}${ex(c.yesterday, exp.yesterday)}</dd></div>
+          <div class="${bar ? 'mk-month' : ''}"><dt>Month</dt><dd>${f(c.month)}${ex(c.month, exp.month)}</dd></div>
+          ${bar ? '' : `<div><dt>Design</dt><dd>${f(c.design)}</dd></div>`}
         </dl>
-        ${copBar(c)}
-        ${upd}
+        ${made ? `<p class="cop-heat" aria-label="${esc(made.trim())}">${icon('bolt')}<b>${esc(String(c.todayKwh))}</b>${icon('arrow')}${icon('flame', 'hot')}<b>${esc(String(c.todayHeat))} kWh</b></p>` : ''}
       </section>`;
   }
 
@@ -570,7 +594,7 @@ HD.views = HD.views || {};
 
   // Bar from 0 up: red below the cheap-rate breakeven (loses to gas even on cheap electricity),
   // amber up to the day-rate breakeven (beats gas only on the cheap rate), green above it (beats
-  // gas at any time). Today and this month are marked on it; today's actual breakeven is in the tooltip.
+  //   // gas at any time). Today and this month are marked on it, as they are beside their figures; today's actual breakeven is in the tooltip. today's actual breakeven is in the tooltip.
   function copBar(c) {
     const b = breakeven(); if (!b) return '';
     const marks = [['Today', c.today, 'today'], ['Month', c.month, 'month']].filter((m) => m[1] != null && isFinite(m[1]));
@@ -582,8 +606,7 @@ HD.views = HD.views || {};
     const label = `Red below ${b.night.toFixed(2)} (gas is cheaper even on the cheap rate, ${pence(b.t.offPeak)}), amber up to ${b.day.toFixed(2)} (beats gas only on the cheap rate), green above (beats gas on the day rate too, ${pence(b.t.peak)}). Today’s breakeven ${b.at.toFixed(2)}: ${why}.`
       + ` Gas ${pence(b.gas)} at ${Math.round(b.eff * 100)}% boiler efficiency.`
       + marks.map((m) => ` ${m[0] === 'Month' ? 'This month' : m[0]} ${m[1].toFixed(2)}.`).join('');
-    const edge = (v) => (v / max > 0.85 ? ' end' : v / max < 0.15 ? ' start' : '');
-    const ticks = marks.map((m) => `<span class="cop-mark ${m[2]}${edge(m[1])}" style="left:${pc(m[1])}"><b>${esc(m[0])} ${m[1].toFixed(2)}</b></span>`).join('');
+    const ticks = marks.map((m) => `<span class="cop-mark ${m[2]}" style="left:${pc(m[1])}"></span>`).join('');
     return `
         <div class="cop-gas" title="${esc(label)}">
           <div class="cop-bar" role="img" aria-label="${esc(label)}">
@@ -595,56 +618,49 @@ HD.views = HD.views || {};
         </div>`;
   }
 
-  // Yesterday's net cost under today's
-  function yesterdayHtml() {
-    const y = HD.data.yesterday; if (!y) return '';
-    const inc = HD.tracker && HD.tracker.incomeYesterday;
-    if (!inc || !(inc.gbp > 0)) return `<p class="net yesterday">Yesterday <strong>${gbp(y.net)}</strong></p>`;
-    // With extra income (Axle etc.): yesterday's net cost after it — a cost is positive, and
-    // income that outweighed the costs shows as a negative figure. Breakdown on hover.
-    const net = y.net - inc.gbp;
+  // Today's money in one line: what the day has cost so far, standing charge included, or earned
+  // once extra income the Energy Tracker has recorded (Axle events and the like) outweighs it.
+  // The dashboard's own live net is used so it matches bought and sold. Yesterday the same way.
+  // net: £, a cost is positive. tip: how it's made up
+  function money(d, inc) {
+    if (!d) return null;
+    const extra = inc && inc.gbp > 0 ? inc.gbp : 0; const net = d.net - extra;
     const tip = [
-      `Extra income: ${gbp(inc.gbp)} (${inc.entries} ${inc.entries === 1 ? 'entry' : 'entries'}${inc.estimated ? ', partly the Energy Tracker’s estimate' : ''})`,
-      `Net cost before income: ${gbp(y.net)} (bought ${gbp(y.importCost)}, sold ${gbp(y.exportCredit)}, standing charge ${gbp(y.standing)})`,
-      `Net cost after income: ${gbp(net)}${net < 0 ? ' (income outweighed the costs)' : ''}`,
-      inc.pending ? `${inc.pending === 1 ? 'An event is' : `${inc.pending} events are`} still to be measured` : '',
+      `Bought ${gbp(d.importCost)}, sold ${gbp(d.exportCredit)}, standing charge ${gbp(d.standing)}`,
+      extra ? `Extra income ${gbp(extra)} (${inc.entries} ${inc.entries === 1 ? 'entry' : 'entries'}${inc.estimated ? ', partly the Energy Tracker’s estimate' : ''})` : '',
+      inc && inc.pending ? `${inc.pending === 1 ? 'An event is' : `${inc.pending} events are`} still to be measured` : '',
     ].filter(Boolean).join('\n');
-    return `<p class="net yesterday">Yesterday <strong class="net-tip" title="${esc(tip)}" tabindex="0">${gbp(net)}</strong></p>`;
+    return { net, tip, pending: !!(inc && inc.pending) };
   }
 
-  // Today's import split by rate, as a bar: cheap-rate share, then the rest
-  function importBar(d, t) {
-    if (!d || !d.importKwh) return '';
-    const cheap = Math.round((d.offPeakKwh / d.importKwh) * 100);
-    const label = `${cheap}% of today’s import at the ${pence(t.offPeak)} rate, ${100 - cheap}% at ${pence(t.peak)}`;
-    return `<div class="import-split">
-        <div class="import-bar" role="meter" aria-label="${esc(label)}" title="${esc(label)}" aria-valuenow="${cheap}" aria-valuemin="0" aria-valuemax="100"><i class="cheap" style="width:${cheap}%"></i><i class="peak" style="width:${100 - cheap}%"></i></div>
-        <p class="import-key"><span><i class="cheap"></i>Cheap ${pence(t.offPeak)} · ${cheap}%</span><span><i class="peak"></i>Peak ${pence(t.peak)} · ${100 - cheap}%</span></p>
-      </div>`;
-  }
-
-  // Today's net cost, less any extra income the Energy Tracker has recorded for today (Axle
-  // events and the like). The dashboard's own live net is used so it matches Bought / Sold.
-  // True when today has earned more than it cost (green), after any extra income
-  function netGood(d) {
-    const inc = HD.tracker && HD.tracker.income;
-    return inc && inc.gbp > 0 ? inc.gbp - d.net >= 0 : d.net <= 0;
-  }
-  function netHtml(d) {
-    const inc = HD.tracker && HD.tracker.income;
-    const standing = `incl. ${gbp(d.standing)} standing charge`;
-    if (!inc || (!(inc.gbp > 0) && !inc.pending)) return `Net cost today <strong>${gbp(d.net)}</strong> ${standing}`;
-    const pending = inc.pending ? ` · ${inc.pending === 1 ? 'an event' : `${inc.pending} events`} still to be measured` : '';
-    if (!(inc.gbp > 0)) return `Net cost today <strong>${gbp(d.net)}</strong> ${standing}${pending}`;
-    // Shown as income (positive = earned more than the day cost); the breakdown is on hover
-    const net = inc.gbp - d.net;
-    const tip = [
-      `Extra income: ${gbp(inc.gbp)} (${inc.entries} ${inc.entries === 1 ? 'entry' : 'entries'}${inc.estimated ? ', partly the Energy Tracker’s estimate' : ''})`,
-      `Net cost before income: ${gbp(d.net)} (bought ${gbp(d.importCost)}, sold ${gbp(d.exportCredit)}, standing charge ${gbp(d.standing)})`,
-      `Net income: ${gbp(net)}${net < 0 ? ' (still a cost overall)' : ''}`,
-      inc.pending ? `${inc.pending === 1 ? 'An event is' : `${inc.pending} events are`} still to be measured` : '',
-    ].filter(Boolean).join('\n');
-    return `Net income today <strong class="net-tip" title="${esc(tip)}" tabindex="0">${gbp(net)}</strong>`;
+  // Today so far: a bar each for solar, the house, bought and sold, on one scale, with what was
+  // paid and earned. The bought bar is split by rate, with the rates under it.
+  function todayHtml(e, t) {
+    const d = HD.data.today; const T = HD.tracker || {};
+    const v = { solar: S().num(e.pvToday), load: S().num(e.loadToday), import: S().num(e.importToday), export: S().num(e.exportToday) };
+    const max = Math.max(1, ...Object.values(v).map((x) => x || 0));
+    const split = d && d.importKwh ? Math.round((d.offPeakKwh / d.importKwh) * 100) : null;
+    const row = (k, ic, name, cash = '') => {
+      const w = ((v[k] || 0) / max) * 100;
+      const bar = k === 'import' && split != null ? `<i class="cheap" style="width:${(w * split / 100).toFixed(1)}%"></i><i class="peak" style="width:${(w * (100 - split) / 100).toFixed(1)}%"></i>` : `<i style="width:${w.toFixed(1)}%"></i>`;
+      return `<li class="k-${k}" aria-label="${esc(`${name} ${kwh(v[k])}${cash ? `, ${cash}` : ''}`)}">${icon(ic)}<span class="bar">${bar}</span><b>${v[k] == null ? '–' : v[k].toFixed(1)}<small>kWh</small></b><em>${cash}</em></li>`;
+    };
+    const now = money(d, T.income); const was = money(HD.data.yesterday, T.incomeYesterday);
+    const earned = now && now.net <= 0;
+    const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${gbp(Math.abs(v))}`;   // in +, out −
+    const tip = [`Solar ${kwh(v.solar)}`, `House used ${kwh(v.load)}`, `Bought ${kwh(v.import)}${split != null ? `: ${split}% at ${pence(t.offPeak)}, ${100 - split}% at ${pence(t.peak)}` : ''}`, `Sold ${kwh(v.export)}`,
+      now ? `\nToday ${now.net < 0 ? 'earned' : 'cost'} ${gbp(Math.abs(now.net))}\n${now.tip}` : '', was ? `\nYesterday ${was.net < 0 ? 'earned' : 'cost'} ${gbp(Math.abs(was.net))}\n${was.tip}` : ''].filter(Boolean).join('\n');
+    return `<section class="now-block today">
+        <h2>${openHead('Today', 'energy', 'power', tip)}</h2>
+        <ul class="flows">
+          ${row('solar', 'sun', 'Solar')}
+          ${row('load', 'house', 'House used')}
+          ${row('import', 'grid-in', 'Bought', d ? signed(-d.importCost) : '')}
+          ${row('export', 'grid-out', 'Sold', d ? signed(d.exportCredit) : '')}
+        </ul>
+        <p class="rates">${split == null ? '' : `<span><i class="cheap"></i>${pence(t.offPeak)}<b>${split}%</b></span><span><i class="peak"></i>${pence(t.peak)}<b>${100 - split}%</b></span>`}</p>
+        <p class="say ${earned ? 'good' : ''}">${icon('pound')}<strong>${now ? `${now.net < 0 ? 'Earned' : 'Cost'} ${gbp(Math.abs(now.net))}` : '…'}</strong>${now && now.pending ? icon('clock') : ''}<span>${was ? `Yesterday <b class="${was.net < 0 ? 'good' : ''}">${signed(-was.net)}</b>` : ''}</span></p>
+      </section>`;
   }
 
   // The battery card, to be read at a glance: charge and power, a bar, and one short verdict.
@@ -692,25 +708,35 @@ HD.views = HD.views || {};
       </section>`;
   }
 
+  // Attention: what's wrong and whose it is, a line each. A tap opens one to the whole message.
+  // [icon, message, level, short, whose]: the last two are left out when it's short already
+  const opened = new Set();
+  function alertHtml([ic, text, level, short, whose]) {
+    if (!short) return `<li class="${level}">${icon(ic)}<span class="full">${esc(text)}</span></li>`;
+    const on = opened.has(text);
+    return `<li class="${level}"><button type="button" data-alert="${esc(text)}" aria-expanded="${on}" title="${on ? '' : esc(text)}">${icon(ic)}${on ? `<span class="full">${esc(text)}</span>` : `<strong>${esc(short)}</strong><span>${esc(whose)}</span>`}</button></li>`;
+  }
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-alert]'); if (!b) return;
+    const k = b.dataset.alert; if (!opened.delete(k)) opened.add(k);
+    HD.app.refresh();
+  });
+
   function nowHtml() {
     const e = HD.config.energy;
     const now = HD.u.now();
     const t = HD.tariff.tariffAt(now);
 
-    const pvT = S().num(e.pvToday); const loadT = S().num(e.loadToday);
-    const imp = S().num(e.importToday); const exp = S().num(e.exportToday);
-    const d = HD.data.today;
-
     const alerts = [];
     const bad = e.alarms.filter((id) => S().available(id) && S().state(id) !== 'No Problem');
-    bad.forEach((id) => alerts.push(['alert', `${S().attr(id, 'friendly_name')}: ${S().state(id)}`, 'critical']));
+    bad.forEach((id) => alerts.push(['alert', `${S().attr(id, 'friendly_name')}: ${S().state(id)}`, 'critical', S().state(id), S().attr(id, 'friendly_name') || id]));
     const v = HD.config.vpp;
-    if (S().state(v.inProgress) === 'on') alerts.push(['gauge', `Axle VPP event running until ${HD.u.time(S().state(v.end))}`, 'warning']);
-    else if (S().state(v.later) === 'on') alerts.push(['gauge', `Axle VPP event later today, ${HD.u.time(S().state(v.start))}`, 'info']);
-    else if (S().state(v.tomorrow) === 'on') alerts.push(['gauge', 'Axle VPP event tomorrow', 'info']);
+    if (S().state(v.inProgress) === 'on') alerts.push(['gauge', `Axle VPP event running until ${HD.u.time(S().state(v.end))}`, 'warning', `On until ${HD.u.time(S().state(v.end))}`, 'Axle event']);
+    else if (S().state(v.later) === 'on') alerts.push(['gauge', `Axle VPP event later today, ${HD.u.time(S().state(v.start))}`, 'info', `Today ${HD.u.time(S().state(v.start))}`, 'Axle event']);
+    else if (S().state(v.tomorrow) === 'on') alerts.push(['gauge', 'Axle VPP event tomorrow', 'info', 'Tomorrow', 'Axle event']);
     const lastBackup = S().state(HD.config.devices.backupLast);
-    if (lastBackup && Date.now() - Date.parse(lastBackup) > 8 * 864e5) alerts.push(['alert', `No HA backup since ${ago(lastBackup)}`, 'warning']);
-    if (S().state(HD.config.heatPump.legionella) === 'on') alerts.push(['flame', 'Legionella cycle running', 'info']);
+    if (lastBackup && Date.now() - Date.parse(lastBackup) > 8 * 864e5) alerts.push(['alert', `No HA backup since ${ago(lastBackup)}`, 'warning', `Last backup ${ago(lastBackup)}`, 'HA']);
+    if (S().state(HD.config.heatPump.legionella) === 'on') alerts.push(['flame', 'Legionella cycle running', 'info', 'Legionella cycle', 'Heat pump']);
     alerts.push(...HD.heatpump.pressureAlerts());
     if (HD.battery) alerts.push(...HD.battery.alerts());
     if (HD.pvcheck) alerts.push(...HD.pvcheck.alerts());
@@ -726,30 +752,19 @@ HD.views = HD.views || {};
     // Battery-powered sensors running low
     (HD.config.devices.sensorBatteries || []).forEach((id) => {
       const v = S().num(id);
-      if (v != null && v < 15) alerts.push(['alert', `${S().attr(id, 'friendly_name') || id} is at ${Math.round(v)}%`, 'warning']);
+      if (v != null && v < 15) alerts.push(['alert', `${S().attr(id, 'friendly_name') || id} is at ${Math.round(v)}%`, 'warning', `${Math.round(v)}% battery`, String(S().attr(id, 'friendly_name') || id).replace(/ battery.*$/i, '')]);
     });
 
     // Two groups: the two columns beside the house on a wide screen (the first is the one next to
     // it). Elsewhere the groups aren't there, and CSS `order` puts attention first and COP last.
     return `<div class="now-col">
       ${batteryHtml(now, e)}
-      <section class="now-block today">
-        <h2>${openHead('Today so far', 'energy', 'power')}</h2>
-        <dl>
-          <div class="k-solar"><dt>Solar</dt><dd>${kwh(pvT)}</dd></div>
-          <div class="k-load"><dt>House used</dt><dd>${kwh(loadT)}</dd></div>
-          <div class="k-import"><dt>Bought</dt><dd>${kwh(imp)}${d ? `<small>${gbp(d.importCost)}</small>` : ''}</dd></div>
-          <div class="k-export"><dt>Sold</dt><dd>${kwh(exp)}${d ? `<small>${gbp(d.exportCredit)}</small>` : ''}</dd></div>
-        </dl>
-        <p class="net ${d && netGood(d) ? 'good' : ''}">${d ? netHtml(d) : 'Working out today’s cost…'}</p>
-        ${yesterdayHtml()}
-        ${importBar(d, t)}
-      </section>
+      ${todayHtml(e, t)}
       ${slotsBlock(now)}
       </div><div class="now-col">
       ${alerts.length ? `<section class="now-block alerts">
         <h2>Attention <span class="count">${alerts.length}</span></h2>
-        <ul>${alerts.map(([ic, txt, lvl]) => `<li class="${lvl}">${icon(ic)}${esc(txt)}</li>`).join('')}</ul>
+        <ul>${alerts.map(alertHtml).join('')}</ul>
       </section>` : ''}
       ${copBlock()}</div>`;
   }

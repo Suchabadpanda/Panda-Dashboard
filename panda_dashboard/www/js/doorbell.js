@@ -279,11 +279,12 @@ window.HD = window.HD || {};
     if (!enabled()) return '';
     const c = cfg(); const name = c.name || 'Front door';
     const bat = S().num(c.battery); const ring = isRinging();
-    return `<button type="button" class="node door ${ring ? 'ringing' : ''}" data-door aria-haspopup="dialog" title="Open ${esc(name)}">
+    const ago = lastRing() ? since(lastRing()) : '–'; const charging = S().state(c.charging) === 'Charging';
+    return `<button type="button" class="node door ${ring ? 'ringing' : ''}" data-door aria-haspopup="dialog" title="Last ring ${esc(ago)}\nBattery ${bat == null ? 'unknown' : `${Math.round(bat)}%`}${charging ? ', charging' : ''}\nOpen ${esc(name)}">
           <span class="node-head">${icon('door')}<h4>${esc(name)}</h4></span>
           <span class="door-thumb">${doorImg(picture(), '')}</span>
-          ${ring ? '<p class="node-val"><small>Now</small>Ringing</p>' : `<p class="node-val"><small>Last ring</small>${lastRing() ? since(lastRing()) : '–'}</p>`}
-          <p class="sub ${isLow(bat) ? 'warn' : ''}">Battery ${bat == null ? '–' : `${Math.round(bat)}%`}${S().state(c.charging) === 'Charging' ? ' · charging' : ''}</p>
+          <p class="door-ring">${icon('bell')}<strong>${ring ? 'Ringing' : ago}</strong></p>
+          <p class="door-bat ${isLow(bat) ? 'warn' : ''}">${HD.u.cell(bat)}${bat == null ? '–' : `${Math.round(bat)}%`}${charging ? icon('bolt') : ''}</p>
         </button>`;
   }
 
@@ -336,10 +337,10 @@ window.HD = window.HD || {};
     const c = cfg(); const out = [];
     const bat = S().num(c.battery);
     const est = batteryEstimate();
-    if (bat != null && bat < (c.lowBattery || 20)) out.push(['alert', `Doorbell battery at ${Math.round(bat)}% — time to charge it`, 'warning']);
-    else if (est && est.days < 7) out.push(['alert', `Doorbell battery runs out in about ${Math.max(1, Math.round(est.days))} days`, 'warning']);
+    if (bat != null && bat < (c.lowBattery || 20)) out.push(['alert', `Doorbell battery at ${Math.round(bat)}% — time to charge it`, 'warning', `${Math.round(bat)}% battery`, 'Doorbell']);
+    else if (est && est.days < 7) out.push(['alert', `Doorbell battery runs out in about ${Math.max(1, Math.round(est.days))} days`, 'warning', `Battery: ${Math.max(1, Math.round(est.days))} days left`, 'Doorbell']);
     const base = S().get(c.baseConnected);
-    if (base && base.state === 'off' && Date.now() - Date.parse(base.last_changed) > 120e3) out.push(['alert', 'Eufy HomeBase is disconnected', 'critical']);
+    if (base && base.state === 'off' && Date.now() - Date.parse(base.last_changed) > 120e3) out.push(['alert', 'Eufy HomeBase is disconnected', 'critical', 'Disconnected', 'HomeBase']);
     return out;
   }
 

@@ -153,8 +153,8 @@ window.HD = window.HD || {};
     if (!cfg()) return [];
     const h = cfg().alertHours;
     return rows().filter((r) => r.lasting).map((r) => r.lasting === 'corner'
-      ? ['drop', `${r.name}: damp risk, cold corners near ${Math.round(r.corner)}% humidity for ${h}+ hours`, 'warning']
-      : ['drop', `${r.name} has been at ${Math.round(r.rh)}% humidity for ${h}+ hours`, 'info']);
+      ? ['drop', `${r.name}: damp risk, cold corners near ${Math.round(r.corner)}% humidity for ${h}+ hours`, 'warning', `Damp risk, ${Math.round(r.corner)}%`, r.name]
+      : ['drop', `${r.name} has been at ${Math.round(r.rh)}% humidity for ${h}+ hours`, 'info', `${Math.round(r.rh)}% humidity`, r.name]);
   }
 
   HD.damp = { enabled: () => !!cfg() && rooms().length > 0, load, html, alerts };

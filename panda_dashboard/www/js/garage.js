@@ -58,7 +58,7 @@ window.HD = window.HD || {};
           : `<p class="garage-temp">${temp(t)}</p>
         ${h != null ? `<p class="room-meta">${icon('drop')}${pct(h)}</p>` : ''}`}
         ${hist ? `<svg class="garage-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${hist.line}"/></svg>
-        <p class="sub">24 h ${hist.lo.toFixed(1)}–${hist.hi.toFixed(1)}°</p>` : ''}
+        <p class="sub lohi"><span>${icon('arrow')}${hist.lo.toFixed(1)}°</span><span class="up">${icon('arrow')}${hist.hi.toFixed(1)}°</span></p>` : ''}
         <div class="garage-door" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       </div>
     </div>`;
@@ -68,8 +68,8 @@ window.HD = window.HD || {};
     const c = cfg(); if (!c) return [];
     const out = [];
     const t = S().num(c.temp); const h = c.hum ? S().num(c.hum) : null;
-    if (c.frostBelow !== false && t != null && t <= c.frostBelow) out.push(['snow', `${c.name} is ${temp(t)}: near freezing`, t <= 0 ? 'critical' : 'warning']);
-    if (c.dampAbove && h != null && h >= c.dampAbove) out.push(['drop', `${c.name} humidity ${pct(h)}`, 'info']);
+    if (c.frostBelow !== false && t != null && t <= c.frostBelow) out.push(['snow', `${c.name} is ${temp(t)}: near freezing`, t <= 0 ? 'critical' : 'warning', `${temp(t)}, near freezing`, c.name]);
+    if (c.dampAbove && h != null && h >= c.dampAbove) out.push(['drop', `${c.name} humidity ${pct(h)}`, 'info', `${pct(h)} humidity`, c.name]);
     return out;
   }
 

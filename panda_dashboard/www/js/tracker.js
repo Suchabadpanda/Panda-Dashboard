@@ -132,7 +132,10 @@ window.HD = window.HD || {};
     return driftList;
   }
   function driftAlerts() {
-    return state.drift.map((c) => ['gauge', `${c.name} has drifted ${c.direction} ${c.change.toFixed(c.digits)}${c.unit ? (c.unit === '%' ? '%' : ` ${c.unit}`) : ''} in the last week. See Drift watch in the Energy Tracker.`, 'info']);
+    return state.drift.map((c) => {
+      const by = `${c.change.toFixed(c.digits)}${c.unit ? (c.unit === '%' ? '%' : ` ${c.unit}`) : ''}`;
+      return ['gauge', `${c.name} has drifted ${c.direction} ${by} in the last week. See Drift watch in the Energy Tracker.`, 'info', `${c.name} ${c.direction === 'down' ? '−' : '+'}${by}`, 'This week'];
+    });
   }
   async function loadNow() {
     if (HD.config.tracker === false) return;

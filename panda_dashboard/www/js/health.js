@@ -55,7 +55,7 @@ window.HD = window.HD || {};
   // On Home: only what needs doing something about
   function alerts() {
     const c = nas(); if (!c) return [];
-    return nasIssues(c).filter(([, l]) => l !== 'info').map(([t, l]) => ['server', `${c.name}: ${t.charAt(0).toLowerCase()}${t.slice(1)}`, l]);
+    return nasIssues(c).filter(([, l]) => l !== 'info').map(([t, l]) => ['server', `${c.name}: ${t.charAt(0).toLowerCase()}${t.slice(1)}`, l, t, c.name]);
   }
 
   // ── Home Assistant ──
