@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.187
+- Plugs and appliances always reach the Energy Tracker, even when its list was started there; the date a device was first used can be entered in the tracker
+
 ## 0.3.186
 - Devices: appliance, battery, Home Assistant, NAS, sensor and solar cards as rings, gauges and tiles; the list of plugs goes to the Energy Tracker, which has the full table
 
