@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.192
+- Home's battery bar: what will be left at off-peak, on the bar
+
 ## 0.3.191
 - Washing machine: not running for ever when the link to it drops mid-wash
 
