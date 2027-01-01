@@ -162,9 +162,9 @@ HD.views = HD.views || {};
   // Attributes that make a card open the page with more about it: `at` is the panel there to
   // scroll to (a data-panel, or an element's id)
   const PAGES = { energy: 'Energy', car: 'Car', devices: 'Devices', rooms: 'Rooms' };
-  const open = (page, at) => `href="#${page}" ${at ? `data-goto="${at}"` : ''} title="Open ${PAGES[page]}"`;
+  const open = (page, at, tip) => `href="#${page}" ${at ? `data-goto="${at}"` : ''} title="${tip ? `${esc(tip)}\n` : ''}Open ${PAGES[page]}"`;
   // The same for a card whose heading is the link; it covers the whole card
-  const openHead = (text, page, at) => `<a class="card-link" ${open(page, at)}>${text}</a>`;
+  const openHead = (text, page, at, tip) => `<a class="card-link" ${open(page, at, tip)}>${text}</a>`;
 
   // What the panels should make today, once there's a forecast: what's made plus what's still
   // to come. After dark, tomorrow's.
@@ -647,31 +647,55 @@ HD.views = HD.views || {};
     return `Net income today <strong class="net-tip" title="${esc(tip)}" tabindex="0">${gbp(net)}</strong>`;
   }
 
-  // While discharging: does the battery last until the next cheap spell at this rate, and if not,
-  // when does it run out? hours: how long it has left. The line is always there, empty when there's
-  // nothing to say (charging, empty, cheap now, flat rate), so the card keeps its height.
-  function lastsHtml(now, hours, soc) {
-    const cheap = !hours ? null : HD.tariff.nextOffPeak(now);
-    if (cheap == null) return '<p class="bat-lasts"></p>';
-    const end = now + hours * 3600e3; const at = HD.u.time(cheap);
-    if (end < cheap) return `<p class="bat-lasts short">Runs out about <strong>${HD.u.time(end)}</strong> · off-peak ${at}</p>`;
-    return `<p class="bat-lasts">Lasts until off-peak at ${at} · ${Math.round(soc * (1 - (cheap - now) / (end - now)))}% left</p>`;
+  // The battery card, to be read at a glance: charge and power, a bar, and one short verdict.
+  // While it supplies the house the bar's solid part is what will be left at the next cheap
+  // spell, at the power used now, and the moving part what goes before then; all amber when it
+  // won't last. The full sentences are in the tooltip, which covers the card.
+  function batteryHtml(now, e) {
+    const soc = S().num(e.soc); const bat = S().num(e.batteryPower) || 0; const cap = S().num(e.capacity) || 27.12;
+    const emsRaw = e.emsMode ? S().state(e.emsMode) : null;
+    const mode = emsRaw && !['unavailable', 'unknown'].includes(emsRaw) ? HD.u.emsLabel(emsRaw) : '';
+    const out = bat < -0.05; const into = bat > 0.05; const full = soc != null && soc >= 99.5;
+    const rate = out ? HD.data.batteryOut() ?? -bat : bat;
+    const kWh = soc == null ? null : (soc / 100) * cap;
+    const at = (hours) => HD.u.time(now + hours * 3600e3);
+    let cls = ''; let ic = 'clock'; let say = 'Idle'; let side = ''; let keep = soc ?? 0; const tip = [];
+    if (soc == null) say = 'No reading';
+    else if (out && soc <= 0) { cls = 'short'; ic = 'alert'; say = 'Empty'; } else if (out) {
+      const hours = kWh / -bat; const cheap = HD.tariff.nextOffPeak(now);
+      const until = cheap == null ? null : (cheap - now) / 3600e3;
+      tip.push(`Empty in about ${dur(hours * 60)} at this rate`);
+      if (until != null && hours >= until) {
+        keep = soc * (1 - until / hours); cls = 'ok'; ic = 'check';
+        say = `Lasts to ${HD.u.time(cheap)}`; side = `${Math.round(keep)}% left`;
+        tip.push(`That lasts until off-peak at ${HD.u.time(cheap)}, with about ${Math.round(keep)}% left`);
+      } else {
+        keep = 0; say = hours < 24 ? `Empty at ${at(hours)}` : 'Over a day left';
+        if (until != null) { cls = 'short'; ic = 'alert'; side = `Off-peak ${HD.u.time(cheap)}`; tip.push(`That's before off-peak at ${HD.u.time(cheap)}`); }
+      }
+    } else if (full) { cls = 'ok'; ic = 'check'; say = 'Full'; } else if (into) {
+      const hours = (((100 - soc) / 100) * cap) / bat;
+      cls = 'ok'; ic = 'bolt'; say = hours < 24 ? `Full at ${at(hours)}` : 'Over a day to full';
+      tip.push(`Full in about ${dur(hours * 60)} at this rate`);
+    }
+    if (kWh != null) tip.unshift(`${kWh.toFixed(1)} of ${cap.toFixed(1)} kWh stored${out ? `, discharging at ${kw(rate)}` : into ? `, charging at ${kw(rate)}` : ''}`);
+    if (mode) tip.push(`Mode: ${mode}`);
+    return `<section class="now-block battery ${out ? 'out' : into ? 'in' : ''} ${cls}">
+        <h2>${openHead('Battery', 'energy', 'chart-soc', tip.join('\n'))}${mode ? `<small class="bat-mode">${esc(mode)}</small>` : ''}</h2>
+        <div class="bat-top">
+          <p class="big">${pct(soc)}</p>
+          <p class="bat-rate" aria-label="${out ? 'Discharging at' : into ? 'Charging at' : 'Idle'}${out || into ? ` ${kw(rate)}` : ''}">${out || into ? `${icon('chevron-right')}${kw(rate)}` : ''}</p>
+          <p class="bat-kwh">${kWh == null ? '' : `${kWh.toFixed(1)} kWh`}</p>
+        </div>
+        <div class="bat-bar" role="meter" aria-label="Battery charge" aria-valuenow="${Math.round(soc ?? 0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(soc ?? 0).toFixed(1)}%"></i><b style="width:${Math.min(keep, soc ?? 0).toFixed(1)}%"></b></div>
+        <p class="bat-say">${icon(ic)}<strong>${say}</strong><span>${side}</span></p>
+      </section>`;
   }
 
   function nowHtml() {
     const e = HD.config.energy;
     const now = HD.u.now();
     const t = HD.tariff.tariffAt(now);
-
-    const soc = S().num(e.soc); const bat = S().num(e.batteryPower) || 0;
-    const cap = S().num(e.capacity) || 27.12;
-    let batNote = ''; let batHours = null;
-    const emsRaw = e.emsMode ? S().state(e.emsMode) : null;
-    const emsMode = emsRaw && !['unavailable', 'unknown'].includes(emsRaw) ? HD.u.emsLabel(emsRaw) : '';
-    if (soc != null && bat < -0.05) {
-      batHours = ((soc / 100) * cap) / -bat;
-      batNote = `Empty in about ${dur(batHours * 60)} at this rate`;
-    } else if (soc != null && bat > 0.05) batNote = `Full in about ${dur((((100 - soc) / 100) * cap) / bat * 60)}`;
 
     const pvT = S().num(e.pvToday); const loadT = S().num(e.loadToday);
     const imp = S().num(e.importToday); const exp = S().num(e.exportToday);
@@ -708,18 +732,7 @@ HD.views = HD.views || {};
     // Two groups: the two columns beside the house on a wide screen (the first is the one next to
     // it). Elsewhere the groups aren't there, and CSS `order` puts attention first and COP last.
     return `<div class="now-col">
-      <section class="now-block battery">
-        <h2>${openHead('Battery', 'energy', 'chart-soc')}</h2>
-        <p class="big">${pct(soc)}<small>${bat > 0.05 ? ' charging' : bat < -0.05 ? ' discharging' : ''}</small></p>
-        <dl class="bat-facts">
-          <div><dt>${bat > 0.05 ? 'Charging at' : bat < -0.05 ? 'Discharging at' : 'Power'}</dt><dd>${Math.abs(bat) >= 0.05 ? kw(HD.data.batteryOut() ?? Math.abs(bat)) : 'Idle'}</dd></div>
-          <div><dt>Stored</dt><dd>${soc != null ? `${(soc / 100 * cap).toFixed(1)}<small> of ${cap.toFixed(1)} kWh</small>` : '–'}</dd></div>
-        </dl>
-        <p>${batNote}</p>
-        ${lastsHtml(now, batHours, soc)}
-        ${emsMode ? `<p class="bat-mode">Mode: <strong>${esc(emsMode)}</strong></p>` : ''}
-        <div class="soc-bar" role="meter" aria-label="Battery charge" aria-valuenow="${soc ?? 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${soc ?? 0}%"></i></div>
-      </section>
+      ${batteryHtml(now, e)}
       <section class="now-block today">
         <h2>${openHead('Today so far', 'energy', 'power')}</h2>
         <dl>
