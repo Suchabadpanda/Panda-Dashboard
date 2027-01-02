@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.193
+- Battery: a second evening's figure for what's below 0%
+
 ## 0.3.192
 - Home's battery bar: what will be left at off-peak, on the bar
 
