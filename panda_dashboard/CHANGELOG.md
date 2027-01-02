@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.3.193
-- Battery: a second evening's figure for what's below 0%
+- Battery: "Empty at" counts what it still gives after the charge reads 0% (`usableKwh` and `belowZeroKwh` in `config.js`), and the charge is shown to one decimal place
 
 ## 0.3.192
 - Home's battery bar: what will be left at off-peak, on the bar
