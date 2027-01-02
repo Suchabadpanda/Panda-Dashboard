@@ -11,6 +11,8 @@ window.HD = window.HD || {};
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
   const temp = (v) => (v == null ? '–' : `${v.toFixed(1)}°`);
   const pct = (v) => (v == null ? '–' : `${Math.round(v)}%`);
+  // To a tenth, for the house battery: 0.1% and 0% aren't the same there
+  const pct1 = (v) => (v == null ? '–' : `${v >= 99.95 || v <= 0 ? Math.round(v) : v.toFixed(1)}%`);
   // Date formatting: an Intl.DateTimeFormat is costly to build and toLocale*String builds a
   // new one on every call, so formatters are made once per option set and reused.
   const fmts = new Map();
@@ -169,5 +171,5 @@ window.HD = window.HD || {};
   const gridLabel = (s) => (s && GRID_LABELS[s]) || s;
   // A small battery, filled to v%
   const cell = (v) => `<svg class="cell-ic" viewBox="0 0 26 14" aria-hidden="true"><rect class="shell" x="1" y="1" width="21" height="12" rx="3"/><path class="shell" d="M24.5 5v4"/><rect x="3" y="3" width="${((Math.max(0, Math.min(100, v || 0)) / 100) * 17).toFixed(1)}" height="8" rx="1.5"/></svg>`;
-  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, time, dur, ago, until, icon, setHTML, patchHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel, cell };
+  HD.u = { now, fmt, cap, esc, kw, kwh, gbp, pence, temp, pct, pct1, time, dur, ago, until, icon, setHTML, patchHTML, keepMoving, invalidate, stateKwh, emsLabel, gridLabel, cell };
 })();

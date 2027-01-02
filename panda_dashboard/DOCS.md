@@ -135,7 +135,7 @@ No line while discharging means it lasts to off-peak, or it's off-peak now. On t
 The Sigen's charge stops falling at about 0.1%, while the battery goes on supplying the house for a
 while. Two figures in `energy` make up for that and for the battery giving a little less than its
 rated size: `usableKwh`, what it gives from 100% down to 0%, and `belowZeroKwh`, what it still gives
-after that (only with a discharge cut-off of 0%). With them the card can say 0% with 0.4 kWh left.
+after that (only with a discharge cut-off of 0%). With them the card can say 0.1% with 0.4 kWh left.
 Once more than that has been used and it's still going, the card says **Nearly empty** instead of a
 time. To measure them, compare the battery's power with its charge over a few evenings when it runs
 right down. They're used on Home and Energy; **Battery plan** keeps to the rated size and its reserve.

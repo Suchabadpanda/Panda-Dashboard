@@ -7,7 +7,7 @@ window.HD = window.HD || {};
 HD.views = HD.views || {};
 
 (function () {
-  const { esc, kw, kwh, gbp, pence, temp, pct, dur, ago, icon } = HD.u;
+  const { esc, kw, kwh, gbp, pence, temp, pct, pct1, dur, ago, icon } = HD.u;
   const S = () => HD.store;
 
   // Tint a room by how far it sits from the comfort target (±3 °C saturates)
@@ -229,7 +229,7 @@ HD.views = HD.views || {};
         ${HD.garage ? HD.garage.html() : ''}
         <div class="link">
         <a class="node battery ${bat > 0.05 ? 'charging' : bat < -0.05 ? 'discharging' : ''}" ${open('energy', 'chart-soc', store ? `${store.kWh.toFixed(1)} of ${store.full.toFixed(1)} kWh stored` : '')}>
-          <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct(soc)}</span></div>
+          <div class="cell" style="--soc:${soc ?? 0}%"><i></i><span>${pct1(soc)}</span></div>
           <h4>Battery</h4>
           ${Math.abs(bat) > 0.05 ? nodeVal(bat > 0 ? 'Charging' : 'Supplying', batKw, bat > 0 ? 'left' : 'right') : nodeVal('', 'Idle')}
         </a>
@@ -378,7 +378,7 @@ HD.views = HD.views || {};
     // What the energy system is doing, in a few words
     const pv = HD.data.pvNow() || 0; const bat = S().num(e.batteryPower) || 0; const grid = S().num(e.gridPower) || 0;
     const soc = S().num(e.soc); const now = HD.u.now();
-    const b = soc != null ? `battery ${pct(soc)}` : 'battery';
+    const b = soc != null ? `battery ${pct1(soc)}` : 'battery';
     let energy = '';
     if (grid > 0.1 && bat > 0.1 && HD.tariff.isOffPeak(now)) energy = `Filling the ${b} on the cheap rate`;
     else if (pv > 0.1 && grid < -0.1) energy = `Solar ${kw(pv)}, exporting ${kw(-grid)}`;
@@ -709,7 +709,7 @@ HD.views = HD.views || {};
     return `<section class="now-block battery ${out ? 'out' : into ? 'in' : ''} ${cls}">
         <h2>${openHead('Battery', 'energy', 'chart-soc', tip.join('\n'))}${mode ? `<small class="bat-mode">${esc(mode)}</small>` : ''}</h2>
         <div class="bat-top">
-          <p class="big">${pct(soc)}</p>
+          <p class="big">${pct1(soc).replace(/\..*$/, '<small>$&</small>')}</p>
           <p class="bat-rate" aria-label="${out ? 'Discharging at' : into ? 'Charging at' : 'Idle'}${out || into ? ` ${kw(rate)}` : ''}">${out || into ? `${icon('chevron-right')}${kw(rate)}` : ''}</p>
           <p class="bat-kwh">${kWh == null ? '' : `${kWh.toFixed(1)} kWh`}</p>
         </div>

@@ -1561,8 +1561,9 @@ body { font-variant-numeric: tabular-nums; }
 .now-block.battery { --tone: var(--s-battery); }
 .now-block.battery.short { --tone: var(--warning); }
 .now-block .bat-mode { margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--room); color: var(--muted); font-size: 11px; font-weight: 500; }
-.bat-top { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.bat-top { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .now-block .bat-top .big { font-size: 42px; line-height: 1; }
+.now-block .bat-top .big small { color: inherit; font-size: .6em; font-weight: inherit; }   /* the tenths: they'd crowd out the power on a narrow card */
 .now-block .bat-rate { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font: 600 20px/1 var(--font-num); }
 .bat-rate .ic { width: 20px; height: 20px; stroke-width: 2.6; color: var(--tone); transform: rotate(90deg); }
 .in .bat-rate .ic { transform: rotate(-90deg); }
