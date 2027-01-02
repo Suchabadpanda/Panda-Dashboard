@@ -134,7 +134,7 @@ HD.config = {
     // What the battery really gives, measured at the battery. Without these: the rated capacity, and
     // nothing once the charge reads 0%.
     // usableKwh: 26,                                        // from 100% down to 0%
-    // belowZeroKwh: 0.6,                                    // after it reads 0% (with a 0% discharge cut-off)
+    // belowZeroKwh: 0.5,                                    // after it reads 0% (with a 0% discharge cut-off)
     // batteryReserve: 5,                                    // % the battery plan keeps back (discharge cut-off)
     cellTemp: 'sensor.sigen_plant_ess_average_cell_temperature',
     inverterTemp: 'sensor.sigen_inverter_pcs_internal_temperature',

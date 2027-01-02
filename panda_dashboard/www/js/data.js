@@ -54,7 +54,7 @@ window.HD = window.HD || {};
   //   full   the same at 100%
   //   floor  true once the charge reads 0.1% or less
   // The Sigen's charge stops falling at about 0.1% while the battery goes on supplying the house
-  // (0.62 kWh more on 3 Dec 2026), so from there on what's been used is taken off belowZeroKwh.
+  // (0.62 kWh more on 3 Dec 2026 at under 1 kW, about 0.4 on 1 Jan 2027 at 2.5 kW), so from there on what's been used is taken off belowZeroKwh.
   // Null without a charge reading. The defaults are the rated size and nothing below zero.
   const FLOOR = 0.15;
   data.batteryLeft = function () {
